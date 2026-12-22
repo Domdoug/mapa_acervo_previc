@@ -28,6 +28,18 @@ def caminho_pdf(ato: Ato, doc: Documento) -> str:
     return f"fonte/{pasta(ato)}/{nome_documento(ato, doc)}.pdf"
 
 
+def _caminho_livre(ato: Ato, doc: Documento) -> str:
+    """Caminho que não pertence a outro documento do ato.
+
+    Uma consolidada publicada depois assume o nome do ato; o PDF que já usava
+    esse nome precisa continuar onde está.
+    """
+    caminho = caminho_pdf(ato, doc)
+    if caminho in {d.caminho for d in ato.documentos if d.id != doc.id}:
+        return caminho_pdf(ato, replace(doc, papel="versao"))
+    return caminho
+
+
 def resumo(dados: bytes) -> str:
     """SHA-256 em hexadecimal."""
     return hashlib.sha256(dados).hexdigest()
@@ -54,7 +66,7 @@ def baixar_documento(
     seu hash no nome. Arquivo local que não confere com o registro é
     considerado corrompido e apenas substituído.
     """
-    caminho = doc.caminho or caminho_pdf(ato, doc)
+    caminho = doc.caminho or _caminho_livre(ato, doc)
     destino = raiz / caminho
     local = resumo(destino.read_bytes()) if destino.exists() else ""
     integro = bool(local) and local == doc.sha256

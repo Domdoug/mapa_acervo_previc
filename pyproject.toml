@@ -50,6 +50,7 @@ allowed-confusables = ["–", "—", "‘", "’", "×", "º", "ª", "°"]
 quote-style = "double"
 
 [tool.mypy]
+untyped_calls_exclude = ["pymupdf"]
 files = ["src", "tests"]
 mypy_path = ["src", "tests"]
 strict = true

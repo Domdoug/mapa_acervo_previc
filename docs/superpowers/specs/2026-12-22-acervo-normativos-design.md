@@ -202,8 +202,8 @@ principal tem links para os demais.
 ### 7.4 Converter
 
 Na consolidada da Resolução 23/2023, 46.062 de 393.099 caracteres (12%) são
-redação anterior, marcada só por um risco desenhado sobre o texto. A Portaria
-MTP 1.467/2022 também tem trechos riscados. Portanto:
+redação anterior, marcada só por um risco desenhado sobre o texto. A versão
+oficial da Portaria MTP 1.467/2022 não traz a redação anterior. Portanto:
 
 - O texto riscado é detectado pela posição dos traços e gravado como
   `~~texto~~`. Ele nunca aparece sem essa marca.

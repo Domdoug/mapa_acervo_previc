@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from fabrica_pdf import Folha
 from falsos import DADOS, ClienteFalso, resposta_busca_normas
 from previc.busca_normas import converter_registro
 from previc.catalogo import ler_atos, ler_falhas
@@ -144,3 +145,34 @@ def test_ato_avulso_que_ja_existe_no_busca_normas_gera_aviso(
     cliente = ClienteFalso(busca_normas=resposta_busca_normas())
     main(["--raiz", str(tmp_path), "catalogar"], cliente=cliente)
     assert "já está no Busca-Normas" in capsys.readouterr().err
+
+
+def test_converter_so_o_que_foi_baixado(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folha = Folha()
+    folha.texto(60, 100, "Art. 1º Texto.")
+    pdf = folha.salvar(tmp_path / "modelo.pdf").read_bytes()
+    _catalogar(tmp_path, ClienteFalso(busca_normas=resposta_busca_normas()))
+    arquivos = dict.fromkeys(PDFS, pdf)
+    _baixar(tmp_path, "--ano", "2026", arquivos=arquivos)
+    assert main(["--raiz", str(tmp_path), "converter"]) == 0
+    assert len(list(tmp_path.rglob("*.md"))) == 2
+    assert "2 atos" in capsys.readouterr().out
+
+
+def test_converter_registra_pendencia(tmp_path: Path) -> None:
+    _catalogar(tmp_path, ClienteFalso(busca_normas=resposta_busca_normas()))
+    _baixar(tmp_path, "--numero", "1020")
+    argumentos = ["--raiz", str(tmp_path), "converter", "--numero", "1020"]
+    assert main(argumentos) == 1
+    (falha,) = ler_falhas(tmp_path / FALHAS)
+    assert (falha.ato_id, falha.etapa) == ("bn2265", "converter")
+
+
+def test_converter_sem_nada_baixado_avisa(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _catalogar(tmp_path, ClienteFalso(busca_normas=resposta_busca_normas()))
+    assert main(["--raiz", str(tmp_path), "converter"]) == 2
+    assert "previc baixar" in capsys.readouterr().err

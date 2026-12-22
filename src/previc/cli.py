@@ -21,6 +21,7 @@ from previc.catalogo import (
     ler_falhas,
     mesclar,
 )
+from previc.converter import converter
 from previc.modelo import BUSCA_NORMAS, COMPLEMENTAR, Ato, Falha, Filtro
 from previc.rede import Cliente, ErroRede
 from previc.texto import sem_acento
@@ -163,6 +164,17 @@ def executar_download(
     return PENDENCIAS if falhas else OK
 
 
+def executar_conversao(raiz: Path, escolhidos: Sequence[Ato]) -> int:
+    """Converte os atos escolhidos que já têm PDF."""
+    prontos = [a for a in escolhidos if any(d.sha256 for d in a.documentos)]
+    if not prontos:
+        raise ErroUso("Nenhum desses atos foi baixado. Rode antes: previc baixar")
+    falhas = converter(raiz, prontos)
+    _trocar_falhas(raiz, "converter", (a.id for a in prontos), falhas)
+    print(f"Conversão: {len(prontos)} atos, {len(falhas)} pendências")
+    return PENDENCIAS if falhas else OK
+
+
 def _analisador() -> argparse.ArgumentParser:
     recorte = argparse.ArgumentParser(add_help=False)
     recorte.add_argument("--tipo", default="", help='exemplo: "Resolução CNPC"')
@@ -187,6 +199,9 @@ def _analisador() -> argparse.ArgumentParser:
         action="store_true",
         help="baixa de novo e compara com o que já existe",
     )
+    comandos.add_parser(
+        "converter", parents=[recorte], help="gera os Markdowns dos PDFs baixados"
+    )
     return analisador
 
 
@@ -198,6 +213,8 @@ def _executar(args: argparse.Namespace, cliente: Cliente) -> int:
     if args.comando == "catalogar":
         return catalogar(args.raiz, cliente, args.origem)
     escolhidos = _escolher(args.raiz, _filtro(args))
+    if args.comando == "converter":
+        return executar_conversao(args.raiz, escolhidos)
     return executar_download(args.raiz, cliente, escolhidos, args.conferir_arquivos)
 
 

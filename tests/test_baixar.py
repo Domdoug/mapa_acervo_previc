@@ -132,3 +132,16 @@ def test_progresso_e_salvo_a_cada_ato(tmp_path: Path) -> None:
 def test_ato_sem_ano(tmp_path: Path) -> None:
     del tmp_path
     assert "/sem-ano/" in caminho_pdf(replace(ATO_1020, ano=0), DOC)
+
+
+def test_novo_principal_nao_sobrescreve_o_pdf_do_antigo(tmp_path: Path) -> None:
+    consolidada = Documento("9", "Versão CONSOLIDADA", "c.pdf", "https://c")
+    antigo = _baixar(tmp_path, ClienteFalso({DOC.url: PDF}))
+    ato = replace(ATO_1020, documentos=(replace(antigo, papel="versao"), consolidada))
+    cliente = ClienteFalso({"https://c": NOVO})
+    (atual,), falhas = baixar(cliente, tmp_path, [ato], HOJE)
+    assert falhas == ()
+    original, nova = atual.documentos
+    assert original.caminho != nova.caminho
+    assert (tmp_path / original.caminho).read_bytes() == PDF
+    assert (tmp_path / nova.caminho).read_bytes() == NOVO
