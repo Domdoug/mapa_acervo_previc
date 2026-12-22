@@ -347,7 +347,11 @@ def test_converter_em_paralelo(tmp_path: Path) -> None:
     atos = [
         _baixado(tmp_path, replace(ATO_1020, id=f"bn{i}"), _folha()) for i in (1, 2, 3)
     ]
-    assert converter(tmp_path, atos, processos=2) == ()
+    grandes = [
+        replace(a, documentos=(replace(a.documentos[0], bytes=2_000_000),))
+        for a in atos
+    ]
+    assert converter(tmp_path, grandes, processos=2) == ()
     assert len(list(tmp_path.rglob("*.md"))) == 3
 
 

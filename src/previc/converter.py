@@ -30,6 +30,8 @@ from previc.texto import nome_base, nome_documento, sem_acento
 
 APROVEITAMENTO_MINIMO = 0.98
 OCR_PENDENTE = "ocr-pendente"
+# Abaixo disso, abrir processos demora mais do que converter.
+_VOLUME_PARALELO = 3_000_000
 
 _ROMANO = r"[IVXLC]+(?:-[A-Z])?"
 _ARTIGO = re.compile(r"Art\.?\s*\d+(?:\.\d{3})*(?:\s?[ºo°]\b|°)?(?:\s?-\s?[A-Z]\b)?\.?")
@@ -574,7 +576,8 @@ def converter(
     ocr: LeitorOcr | None = None,
 ) -> tuple[Falha, ...]:
     """Converte vários atos; a ordem das pendências segue a dos atos."""
-    if processos <= 1 or len(atos) <= 1:
+    volume = sum(d.bytes for a in atos for d in a.documentos)
+    if processos <= 1 or len(atos) <= 1 or volume < _VOLUME_PARALELO:
         return tuple(f for ato in atos for f in converter_ato(raiz, ato, ocr))
     with ProcessPoolExecutor(max_workers=processos) as executor:
         # Lotes pequenos: um ato pode ter centenas de páginas.

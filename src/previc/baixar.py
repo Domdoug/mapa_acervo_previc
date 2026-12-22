@@ -13,6 +13,8 @@ from previc.modelo import Ato, Documento, Falha
 from previc.rede import Cliente, ErroRede
 from previc.texto import nome_documento, slug
 
+_FALHAS_SEGUIDAS = 5
+
 
 class ErroConteudo(ValueError):
     """O que a fonte enviou não serve como documento."""
@@ -104,9 +106,16 @@ def baixar(
     conferir: bool = False,
     salvar: Callable[[Ato], None] = lambda _: None,
 ) -> tuple[tuple[Ato, ...], tuple[Falha, ...]]:
-    """Baixa os documentos dos atos; `salvar` recebe cada ato concluído."""
+    """Baixa os documentos dos atos; `salvar` recebe cada ato concluído.
+
+    Para depois de várias falhas de rede seguidas, sinal de portal fora do ar.
+    Nesse caso, devolve só os atos tratados.
+    """
     atualizados, falhas = [], []
+    seguidas = 0
     for ato in atos:
+        if seguidas >= _FALHAS_SEGUIDAS:
+            break
         documentos = []
         if not ato.documentos:
             onde = f"; links: {', '.join(ato.links)}" if ato.links else ""
@@ -119,6 +128,9 @@ def baixar(
             except (ErroRede, ErroConteudo, OSError) as erro:
                 documentos.append(doc)
                 falhas.append(Falha(ato.id, doc.id, "baixar", str(erro)))
+                seguidas = seguidas + 1 if isinstance(erro, ErroRede) else 0
+            else:
+                seguidas = 0
         atualizado = replace(ato, documentos=tuple(documentos))
         atualizados.append(atualizado)
         salvar(atualizado)

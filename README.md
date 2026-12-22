@@ -1,0 +1,107 @@
+# Acervo de normativos da previdência
+
+Baixa, cataloga e converte em Markdown os atos do
+[Busca-Normas da PREVIC](https://previc.bnweb.org/bnportal/pt-BR/) e atos do
+Ministério da Previdência sobre RPPS. Serve para ler, pesquisar e consultar com
+IA mesmo quando o portal está fora do ar.
+
+## Instalação
+
+Requer Python 3.14 e [uv](https://docs.astral.sh/uv/).
+
+```powershell
+uv sync
+```
+
+### OCR
+
+Alguns PDFs são imagens. Para lê-los, instale o
+[Tesseract](https://github.com/tesseract-ocr/tesseract) com o idioma `por`. Se
+ele não estiver no `PATH`, informe onde está:
+
+```powershell
+$env:PREVIC_TESSERACT = "C:\caminho\tesseract.exe"
+```
+
+```powershell
+$env:PREVIC_TESSDATA = "C:\caminho\tessdata"
+```
+
+Sem o Tesseract, o restante funciona e esses atos ficam como pendência.
+
+## Uso
+
+| Objetivo | Comando |
+|---|---|
+| Baixar e converter tudo | `uv run previc completo` |
+| Trazer novidades e tentar as pendências | `uv run previc atualizar` |
+| Também detectar PDFs trocados na fonte | `uv run previc atualizar --conferir-arquivos` |
+| Pesquisar | `uv run previc buscar duração do passivo` |
+
+A coleta pode ser interrompida: ao rodar de novo, ela continua do ponto em que
+parou. Se a fonte deixar de responder, o programa para e avisa.
+
+As etapas também rodam separadas: `catalogar`, `baixar`, `converter`, `indexar`
+e `mapa`. `baixar`, `converter` e `buscar` aceitam `--tipo`, `--ano`, `--numero`
+e `--origem`:
+
+```powershell
+uv run previc baixar --tipo "Resolução Previc" --numero 23 --ano 2023
+```
+
+```powershell
+uv run previc converter --tipo "Resolução Previc" --numero 23 --ano 2023
+```
+
+```powershell
+uv run previc buscar taxa de juros --situacao vigente
+```
+
+A busca ignora acentos. Ela deixa de fora o texto riscado, as outras versões, os
+documentos de apoio e a coletânea; use `--redacao-anterior` e `--tudo` para
+incluí-los. `--json` gera saída para programas e IA.
+
+Código de saída: `0` sem pendências, `1` com pendências, `2` erro.
+
+## Pastas
+
+| Caminho | Conteúdo |
+|---|---|
+| `normas/<tipo>/<ano>/` | atos em Markdown |
+| `fonte/<tipo>/<ano>/` | PDFs originais, fora do Git |
+| `catalogo/atos.jsonl` | dados, relações e SHA-256 de cada ato |
+| `catalogo/falhas.jsonl` | pendências |
+| `catalogo/correcoes.toml` | acertos manuais do catálogo |
+| `docs/mapa_acervo.html` | mapa do acervo |
+| `indice/` | índice de busca, fora do Git |
+
+## Mapa do acervo
+
+Abra `docs/mapa_acervo.html` no navegador. Cada número é a quantidade de atos de
+um tipo em um ano; clique nele para ver a lista e abrir o texto ou o PDF. A cor
+mostra o que falta baixar ou converter, e as pendências aparecem no fim.
+
+## Acrescentar uma norma
+
+Para atos fora do Busca-Normas, edite `fontes_complementares.toml` e rode
+`uv run previc atualizar`:
+
+```toml
+[[ato]]
+url = "https://www.gov.br/.../portaria.pdf"
+tipo = "Portaria MPS"
+orgao = "MPS"
+titulo = "Portaria MPS nº 1, de 2 de janeiro de 2026"
+```
+
+`[[pagina]]` acompanha uma página inteira e traz os PDFs publicados nela.
+
+## Limites
+
+- O acervo cobre o que as fontes publicam; o portal não é exaustivo.
+- A situação (vigente, alterado, revogado) é a informada pelo Busca-Normas. Atos
+  do Ministério ficam como `a-confirmar`.
+- Texto entre `~~` é redação anterior. Texto lido por OCR pode ter erros e não
+  mostra riscos.
+- O Markdown é uma cópia de trabalho. Em caso de dúvida, vale o PDF, e acima
+  dele o Diário Oficial da União.

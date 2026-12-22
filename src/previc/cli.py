@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import re
 import sys
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict
 from datetime import date, datetime
@@ -23,8 +25,9 @@ from previc.catalogo import (
     ler_falhas,
     mesclar,
 )
-from previc.converter import OCR_PENDENTE, converter
+from previc.converter import OCR_PENDENTE, caminho_md, converter
 from previc.indice import ErroIndice, buscar, indexar
+from previc.mapa import gerar
 from previc.modelo import (
     BUSCA_NORMAS,
     COMPLEMENTAR,
@@ -101,9 +104,13 @@ def _avisar_repetidos(atos: Sequence[Ato]) -> None:
             print(f"Aviso: {ato.titulo} já está no Busca-Normas", file=sys.stderr)
 
 
-def catalogar(raiz: Path, cliente: Cliente, origem: str) -> int:
-    """Atualiza o catálogo; uma fonte com erro não impede as outras."""
+def catalogar(raiz: Path, cliente: Cliente, origem: str = "") -> tuple[int, set[str]]:
+    """Atualiza o catálogo; uma fonte com erro não impede as outras.
+
+    Devolve o código de saída e os atos incluídos ou alterados.
+    """
     resultado = OK
+    mudados: set[str] = set()
     for fonte in (BUSCA_NORMAS, COMPLEMENTAR):
         if origem and origem != fonte:
             continue
@@ -133,6 +140,7 @@ def catalogar(raiz: Path, cliente: Cliente, origem: str) -> int:
         novos = aplicar_correcoes(novos, raiz / CORRECOES)
         atos, m = mesclar(ler_atos(raiz / ATOS), novos, fonte)
         gravar_atos(raiz / ATOS, atos)
+        mudados |= {*m.incluidos, *m.alterados, *m.ausentes}
         print(
             f"{nome}: {len(novos)} atos; {len(m.incluidos)} incluídos, "
             f"{len(m.alterados)} alterados, {len(m.ausentes)} ausentes"
@@ -141,7 +149,7 @@ def catalogar(raiz: Path, cliente: Cliente, origem: str) -> int:
             print(f"{nome}: {len(falhas)} links não aproveitados; veja {FALHAS}")
         if fonte == COMPLEMENTAR:
             _avisar_repetidos(atos)
-    return resultado
+    return resultado, mudados
 
 
 def executar_download(
@@ -164,14 +172,20 @@ def executar_download(
             print(f"  {feitos} de {len(escolhidos)} atos", flush=True)
 
     try:
-        _, falhas = baixar(cliente, raiz, escolhidos, _hoje(), conferir, salvar)
+        tratados, falhas = baixar(cliente, raiz, escolhidos, _hoje(), conferir, salvar)
     finally:
         gravar_atos(raiz / ATOS, por_id.values())
-    _trocar_falhas(raiz, "baixar", (a.id for a in escolhidos), falhas)
+    _trocar_falhas(raiz, "baixar", (a.id for a in tratados), falhas)
     print(
         f"Download: {baixados} PDFs baixados, {prontos} já baixados, "
         f"{len(falhas)} pendências"
     )
+    if len(tratados) < len(escolhidos):
+        print(
+            f"Aviso: a fonte deixou de responder; faltaram "
+            f"{len(escolhidos) - len(tratados)} atos. Rode de novo mais tarde.",
+            file=sys.stderr,
+        )
     return PENDENCIAS if falhas else OK
 
 
@@ -194,6 +208,63 @@ def executar_indexacao(raiz: Path) -> int:
     total = indexar(raiz, _ler_catalogo(raiz))
     print(f"Índice: {total} trechos")
     return OK
+
+
+def executar_mapa(raiz: Path) -> int:
+    """Refaz o mapa do acervo."""
+    destino = gerar(raiz, _ler_catalogo(raiz), ler_falhas(raiz / FALHAS))
+    print(f"Mapa: {destino}")
+    return OK
+
+
+def _resumo(falhas: Sequence[Falha]) -> None:
+    """Pendências contadas por motivo, sem endereços nem números."""
+    motivos = Counter(
+        re.split(r"[:;]", re.sub(r"https?://\S+:\s*", "", f.motivo))[0] for f in falhas
+    )
+    print(f"Pendências: {len(falhas)}" + (f" (veja {FALHAS})" if falhas else ""))
+    for motivo, quantidade in motivos.most_common():
+        print(f"  {quantidade} × {motivo}")
+
+
+def executar_tudo(raiz: Path, cliente: Cliente, completo: bool, conferir: bool) -> int:
+    """Todas as etapas; sem `completo`, só o que é novo, mudou ou está pendente."""
+    codigo, mudados = catalogar(raiz, cliente)
+    antes = {a.id: a for a in _ler_catalogo(raiz)}
+    com_falha = {f.ato_id for f in ler_falhas(raiz / FALHAS) if f.etapa != "catalogar"}
+    a_baixar = [
+        a
+        for a in antes.values()
+        if completo
+        or conferir
+        or a.id in com_falha
+        or not a.documentos
+        or any(not d.sha256 for d in a.documentos)
+    ]
+    if a_baixar:
+        executar_download(raiz, cliente, a_baixar, conferir)
+    atos = _ler_catalogo(raiz)
+    a_converter = [
+        a
+        for a in atos
+        if any(d.sha256 for d in a.documentos)
+        and (
+            completo
+            or a.id in mudados | com_falha
+            or a != antes[a.id]
+            or any(
+                d.sha256 and not (raiz / caminho_md(a, d)).exists()
+                for d in a.documentos
+            )
+        )
+    ]
+    if a_converter:
+        executar_conversao(raiz, a_converter)
+    executar_indexacao(raiz)
+    executar_mapa(raiz)
+    falhas = ler_falhas(raiz / FALHAS)
+    _resumo(falhas)
+    return PENDENCIAS if codigo or any(f.etapa != "catalogar" for f in falhas) else OK
 
 
 def executar_busca(args: argparse.Namespace) -> int:
@@ -236,20 +307,28 @@ def _analisador() -> argparse.ArgumentParser:
         "--raiz", type=Path, default=Path(), help="pasta do acervo (padrão: a atual)"
     )
     comandos = analisador.add_subparsers(dest="comando", metavar="comando")
+    comandos.add_parser(
+        "completo", help="cataloga, baixa, converte, indexa e gera o mapa"
+    )
+    atu = comandos.add_parser(
+        "atualizar", help="trata só o que é novo, mudou ou está pendente"
+    )
     cat = comandos.add_parser("catalogar", help="atualiza o catálogo de atos")
     cat.add_argument("--origem", choices=[BUSCA_NORMAS, COMPLEMENTAR], default="")
     bai = comandos.add_parser(
         "baixar", parents=[recorte], help="baixa os PDFs que faltam"
     )
-    bai.add_argument(
-        "--conferir-arquivos",
-        action="store_true",
-        help="baixa de novo e compara com o que já existe",
-    )
+    for comando in (atu, bai):
+        comando.add_argument(
+            "--conferir-arquivos",
+            action="store_true",
+            help="baixa de novo e compara com o que já existe",
+        )
     comandos.add_parser(
         "converter", parents=[recorte], help="gera os Markdowns dos PDFs baixados"
     )
     comandos.add_parser("indexar", help="refaz o índice de busca")
+    comandos.add_parser("mapa", help="refaz o mapa do acervo")
     bus = comandos.add_parser("buscar", parents=[recorte], help="pesquisa no acervo")
     bus.add_argument("consulta", nargs="+", help="palavras ou frase")
     bus.add_argument("--situacao", choices=SITUACOES, default="")
@@ -274,9 +353,14 @@ def _filtro(args: argparse.Namespace) -> Filtro:
 
 def _executar(args: argparse.Namespace, cliente: Cliente) -> int:
     if args.comando == "catalogar":
-        return catalogar(args.raiz, cliente, args.origem)
+        return catalogar(args.raiz, cliente, args.origem)[0]
+    if args.comando in ("completo", "atualizar"):
+        conferir = args.comando == "atualizar" and args.conferir_arquivos
+        return executar_tudo(args.raiz, cliente, args.comando == "completo", conferir)
     if args.comando == "indexar":
         return executar_indexacao(args.raiz)
+    if args.comando == "mapa":
+        return executar_mapa(args.raiz)
     if args.comando == "buscar":
         return executar_busca(args)
     escolhidos = _escolher(args.raiz, _filtro(args))

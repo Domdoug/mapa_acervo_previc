@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa do acervo de normativos</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --fundo: #f6f7f8; --folha: #ffffff; --tinta: #191919; --suave: #5c5c5c;
+  --fio: #dcdfe2; --cheio: #cfe3fb; --cheio-forte: #1d66ba; --meio: #ecf0f4;
+  --alerta: #fbb315; --foco: #257de0; --elo: #1a5fae;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fundo: #111315; --folha: #191919; --tinta: #efefef; --suave: #a6a6a6;
+    --fio: #33373b; --cheio: #17395f; --cheio-forte: #7db6f5; --meio: #24282c;
+    --alerta: #fbb315; --foco: #338ced; --elo: #86bbf5;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--fundo); color: var(--tinta);
+  font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
+}
+main { max-width: 1280px; margin: 0 auto; padding: 24px 20px 64px; }
+h1 { font-size: 24px; line-height: 1.25; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 0; }
+p { margin: 0; }
+a { color: var(--elo); }
+.suave { color: var(--suave); }
+.totais { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 20px 0; padding: 0; }
+.totais div { display: flex; flex-direction: column-reverse; }
+.totais dt { color: var(--suave); font-size: 13px; }
+.totais dd { margin: 0; font-size: 26px; font-weight: 600; line-height: 1.2; }
+.filtros { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 16px; }
+.filtros label { display: grid; gap: 4px; font-size: 13px; color: var(--suave); }
+.filtros .texto { flex: 1 1 240px; }
+input, select, button { font: inherit; color: inherit; }
+input, select, .acao {
+  background: var(--folha); border: 1px solid var(--fio); border-radius: 6px;
+  padding: 7px 10px; min-width: 0; max-width: 100%;
+}
+select { max-width: 240px; }
+.acao { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--foco); outline-offset: 1px; }
+.quadro {
+  overflow: auto; max-height: 72vh; background: var(--folha);
+  border: 1px solid var(--fio); border-radius: 8px;
+}
+table { border-collapse: separate; border-spacing: 2px; font-variant-numeric: tabular-nums; }
+thead th { position: sticky; top: 0; z-index: 2; background: var(--folha); }
+tbody th, thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--folha); }
+thead th:first-child { z-index: 3; }
+th { font-weight: 400; text-align: left; }
+th button {
+  width: 100%; background: none; border: 0; padding: 6px 8px; cursor: pointer;
+  text-align: inherit; border-radius: 4px;
+}
+thead th button { text-align: center; color: var(--suave); }
+tbody th button { min-width: 200px; max-width: 290px; line-height: 1.3; }
+th button:hover { text-decoration: underline; }
+td { padding: 0; height: 36px; }
+td button {
+  position: relative; width: 52px; height: 100%; min-height: 36px; border: 1px solid transparent;
+  border-radius: 4px; cursor: pointer; background: var(--cheio); padding: 2px;
+}
+td button:hover, td button[aria-pressed="true"] { border-color: var(--cheio-forte); }
+td button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--cheio-forte); }
+td .baixado { background: var(--meio); }
+td .nao-baixado { background: none; border: 1px dashed var(--suave); }
+td .falta { display: block; font-size: 11px; line-height: 1.1; }
+.sinal {
+  display: inline-block; background: var(--alerta); color: #0b0b0b; border-radius: 3px;
+  padding: 0 4px; font-size: 11px; line-height: 15px;
+}
+.legenda { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; }
+.legenda li { display: flex; align-items: center; gap: 6px; }
+.amostra { width: 26px; height: 18px; border-radius: 3px; background: var(--cheio); }
+.amostra.baixado { background: var(--meio); }
+.amostra.nao-baixado { background: none; border: 1px dashed var(--suave); }
+section { margin-top: 32px; }
+.topo { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin-bottom: 8px; }
+.atos { list-style: none; margin: 0; padding: 0; }
+.atos li { padding: 12px 0; border-top: 1px solid var(--fio); max-width: 85ch; overflow-wrap: anywhere; }
+.atos strong { font-weight: 600; }
+.elos { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 14px; }
+.nota { font-size: 14px; }
+details { margin-top: 16px; max-width: 80ch; }
+summary { cursor: pointer; }
+details ul { margin: 8px 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Mapa do acervo de normativos</h1>
+  <p class="suave">Atos do Busca-Normas da PREVIC e do Ministério da Previdência guardados neste computador.</p>
+  <dl class="totais" id="totais"></dl>
+
+  <form class="filtros" id="filtros">
+    <label class="texto">Título ou ementa <input id="texto" type="search" autocomplete="off"></label>
+    <label>Origem <select id="origem"></select></label>
+    <label>Tipo <select id="tipo"></select></label>
+    <label>Situação <select id="situacao"></select></label>
+    <button class="acao" type="reset">Limpar</button>
+  </form>
+
+  <div class="quadro" id="quadro" tabindex="-1"><table id="grade"></table></div>
+  <ul class="legenda">
+    <li><span class="amostra"></span> todos convertidos</li>
+    <li><span class="amostra baixado"></span> falta converter</li>
+    <li><span class="amostra nao-baixado"></span> falta baixar</li>
+    <li><span class="sinal">! 2</span> atos com pendência</li>
+  </ul>
+  <details>
+    <summary>Como ler este mapa</summary>
+    <ul>
+      <li>Cada número é a quantidade de atos daquele tipo e ano. Clique nele para ver a lista.</li>
+      <li>O nome do tipo lista todos os anos; o ano lista todos os tipos.</li>
+      <li>A situação é a que o Busca-Normas informa. Atos do Ministério ficam como “a-confirmar”, pois as páginas não informam vigência.</li>
+      <li>“Texto” abre o Markdown e “PDF” abre o original, ambos neste computador. “Fonte” abre o portal e precisa de internet.</li>
+      <li>O ano vem do título do ato. Quando o portal informa outro, o ato aparece em “Datas divergentes”.</li>
+    </ul>
+  </details>
+
+  <section id="lista" aria-live="polite" hidden>
+    <div class="topo"><h2 id="lista-titulo" tabindex="-1"></h2><span class="suave" id="lista-total"></span></div>
+    <ul class="atos" id="lista-atos"></ul>
+    <button class="acao" id="mais" type="button" hidden>Mostrar mais</button>
+  </section>
+  <section id="pendencias">
+    <div class="topo"><h2>Pendências</h2><span class="suave" id="pendencias-total"></span></div>
+    <ul class="atos" id="pendencias-atos"></ul>
+  </section>
+  <section id="divergencias">
+    <details>
+      <summary><strong>Datas divergentes</strong> <span class="suave" id="divergencias-total"></span></summary>
+      <ul class="atos" id="divergencias-atos"></ul>
+    </details>
+  </section>
+</main>
+<script id="dados" type="application/json">/*DADOS*/</script>
+<script>
+"use strict";
+const DADOS = JSON.parse(document.getElementById("dados").textContent);
+const LOTE = 100;
+const NOMES = {
+  convertido: "convertidos", baixado: "só baixados",
+  "nao-baixado": "não baixados", pendente: "com pendência",
+};
+const ORIGENS = { "busca-normas": "Busca-Normas", complementar: "Ministério" };
+const el = (id) => document.getElementById(id);
+const numero = (n) => n.toLocaleString("pt-BR");
+const limpo = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const rotuloAno = (ano) => (ano ? String(ano) : "s/ ano");
+const atos = (n) => `${numero(n)} ${n === 1 ? "ato" : "atos"}`;
+
+function novo(tag, texto, classe) {
+  const no = document.createElement(tag);
+  if (texto !== undefined) no.textContent = texto;
+  if (classe) no.className = classe;
+  return no;
+}
+
+function elo(texto, destino) {
+  const a = novo("a", texto);
+  a.href = destino.startsWith("https:") ? destino : destino.split("/").map(encodeURIComponent).join("/");
+  return a;
+}
+
+for (const ato of DADOS.atos) ato.busca = limpo(`${ato.titulo} ${ato.ementa}`);
+
+const tipos = [...Map.groupBy(DADOS.atos, (a) => a.tipo)]
+  .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "pt-BR"))
+  .map(([tipo]) => tipo);
+const anos = [...new Set(DADOS.atos.map((a) => a.ano))].sort((a, b) => b - a);
+
+function preencher(id, vazio, valores, nomes = {}) {
+  el(id).append(new Option(vazio, ""));
+  for (const v of valores) el(id).append(new Option(nomes[v] ?? v, v));
+}
+
+let recorte = null;
+let mostrados = LOTE;
+
+function noRecorte(a) {
+  const { tipo, ano } = recorte ?? {};
+  return (tipo === undefined || a.tipo === tipo) && (ano === undefined || a.ano === ano);
+}
+
+function filtrados() {
+  const texto = limpo(el("texto").value.trim());
+  const [origem, tipo, situacao] = ["origem", "tipo", "situacao"].map((i) => el(i).value);
+  return DADOS.atos.filter((a) =>
+    (!texto || a.busca.includes(texto)) && (!origem || a.origem === origem) &&
+    (!tipo || a.tipo === tipo) && (!situacao || a.situacao === situacao));
+}
+
+function botao(texto, tipo, ano, descricao) {
+  const b = novo("button", texto);
+  b.type = "button";
+  b.title = descricao;
+  b.setAttribute("aria-label", descricao);
+  b.addEventListener("click", () => {
+    recorte = { tipo, ano };
+    mostrados = LOTE;
+    marcar();
+    listar(true);
+  });
+  b.dataset.chave = `${tipo ?? ""}|${ano ?? ""}`;
+  return b;
+}
+
+function celula(grupo, tipo, ano) {
+  const conta = (e) => grupo.filter((a) => a.estado === e).length;
+  const [pendentes, faltam, baixados] = ["pendente", "nao-baixado", "baixado"].map(conta);
+  const partes = Object.keys(NOMES).filter(conta).map((e) => `${conta(e)} ${NOMES[e]}`);
+  const b = botao(numero(grupo.length), tipo, ano,
+    `${tipo}, ${rotuloAno(ano)}: ${atos(grupo.length)} (${partes.join(", ")})`);
+  if (faltam) b.className = "nao-baixado";
+  else if (baixados) b.className = "baixado";
+  if (pendentes) {
+    const falta = novo("span", undefined, "falta");
+    falta.append(novo("span", `! ${pendentes}`, "sinal"));
+    b.append(falta);
+  }
+  return b;
+}
+
+function desenhar() {
+  const visiveis = filtrados();
+  const porTipo = Map.groupBy(visiveis, (a) => a.tipo);
+  const colunas = anos.filter((ano) => visiveis.some((a) => a.ano === ano));
+  const cabeca = novo("tr");
+  const canto = novo("th");
+  canto.append(botao(`Todos (${numero(visiveis.length)})`, undefined, undefined, "Listar todos os atos"));
+  cabeca.append(canto);
+  for (const ano of colunas) {
+    const th = novo("th");
+    th.scope = "col";
+    th.append(botao(rotuloAno(ano), undefined, ano, `Listar os atos de ${rotuloAno(ano)}`));
+    cabeca.append(th);
+  }
+  const corpo = novo("tbody");
+  for (const tipo of tipos.filter((t) => porTipo.has(t))) {
+    const linha = novo("tr");
+    const th = novo("th");
+    th.scope = "row";
+    const total = porTipo.get(tipo).length;
+    th.append(botao(`${tipo} (${numero(total)})`, tipo, undefined, `Listar ${tipo}: ${atos(total)}`));
+    linha.append(th);
+    const porAno = Map.groupBy(porTipo.get(tipo), (a) => a.ano);
+    for (const ano of colunas) {
+      const td = novo("td");
+      if (porAno.has(ano)) td.append(celula(porAno.get(ano), tipo, ano));
+      linha.append(td);
+    }
+    corpo.append(linha);
+  }
+  const topo = novo("thead");
+  topo.append(cabeca);
+  el("grade").replaceChildren(topo, corpo);
+  marcar();
+}
+
+function marcar() {
+  const chave = recorte && `${recorte.tipo ?? ""}|${recorte.ano ?? ""}`;
+  for (const b of el("grade").querySelectorAll("td button")) {
+    b.setAttribute("aria-pressed", String(b.dataset.chave === chave));
+  }
+}
+
+function item(ato, nota) {
+  const li = novo("li");
+  li.append(novo("strong", ato.titulo));
+  if (ato.ementa) li.append(novo("p", ato.ementa));
+  const elos = novo("p", undefined, "elos");
+  elos.append(novo("span", ato.situacao + (ato.ausente ? ", ausente do portal" : ""), "suave"));
+  if (ato.md) elos.append(elo("Texto", ato.md));
+  if (ato.pdf) elos.append(elo("PDF", ato.pdf));
+  if (ato.url) elos.append(elo("Fonte", ato.url));
+  li.append(elos);
+  for (const n of nota) li.append(novo("p", n, "nota"));
+  return li;
+}
+
+function listar(focar) {
+  const texto = el("texto").value.trim();
+  el("lista").hidden = !recorte && !texto;
+  if (el("lista").hidden) return;
+  const { tipo, ano } = recorte ?? {};
+  const achados = filtrados()
+    .filter(noRecorte)
+    .sort((a, b) => b.data.localeCompare(a.data) || a.titulo.localeCompare(b.titulo, "pt-BR"));
+  const partes = [tipo ?? "Todos os tipos", ano === undefined ? "todos os anos" : rotuloAno(ano)];
+  el("lista-titulo").textContent = partes.join(", ");
+  el("lista-total").textContent = atos(achados.length);
+  el("lista-atos").replaceChildren(...achados.slice(0, mostrados).map((a) => item(a, a.pendencias)));
+  el("mais").hidden = achados.length <= mostrados;
+  if (focar) {
+    el("lista-titulo").focus({ preventScroll: true });
+    el("lista").scrollIntoView({ block: "start" });
+  }
+}
+
+const total = novo("div");
+total.append(novo("dt", "catalogados"), novo("dd", numero(DADOS.atos.length)));
+el("totais").append(total);
+for (const [estado, nome] of Object.entries(NOMES)) {
+  const bloco = novo("div");
+  bloco.append(novo("dt", nome), novo("dd", numero(DADOS.totais[estado])));
+  el("totais").append(bloco);
+}
+preencher("origem", "Todas", Object.keys(ORIGENS), ORIGENS);
+preencher("tipo", "Todos", tipos.toSorted((a, b) => a.localeCompare(b, "pt-BR")));
+preencher("situacao", "Todas", ["vigente", "alterado", "revogado", "a-confirmar"]);
+
+const comFalha = DADOS.atos.filter((a) => a.pendencias.length);
+el("pendencias-atos").append(...comFalha.map((a) => item(a, a.pendencias)));
+for (const motivo of DADOS.avulsas) {
+  const li = novo("li");
+  li.append(novo("p", motivo, "nota"));
+  el("pendencias-atos").append(li);
+}
+const quantas = comFalha.length + DADOS.avulsas.length;
+el("pendencias-total").textContent = quantas ? numero(quantas) : "nenhuma";
+const comData = DADOS.atos.filter((a) => a.divergencia);
+el("divergencias-atos").append(...comData.map((a) => item(a, [a.divergencia])));
+el("divergencias-total").textContent = `(${numero(comData.length)})`;
+el("divergencias").hidden = !comData.length;
+
+function mudar() {
+  mostrados = LOTE;
+  // Uma célula que saiu da grade não pode continuar limitando a lista.
+  if (recorte && !filtrados().some((a) => noRecorte(a))) recorte = null;
+  desenhar();
+  listar(false);
+}
+el("filtros").addEventListener("input", mudar);
+el("filtros").addEventListener("submit", (e) => e.preventDefault());
+el("filtros").addEventListener("reset", () => { recorte = null; setTimeout(mudar); });
+el("mais").addEventListener("click", () => { mostrados += LOTE; listar(false); });
+desenhar();
+</script>
+</body>
+</html>

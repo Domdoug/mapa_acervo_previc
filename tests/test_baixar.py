@@ -145,3 +145,10 @@ def test_novo_principal_nao_sobrescreve_o_pdf_do_antigo(tmp_path: Path) -> None:
     assert original.caminho != nova.caminho
     assert (tmp_path / original.caminho).read_bytes() == PDF
     assert (tmp_path / nova.caminho).read_bytes() == NOVO
+
+
+def test_para_quando_o_portal_deixa_de_responder(tmp_path: Path) -> None:
+    atos = [replace(ATO_1020, id=f"bn{i}") for i in range(1, 21)]
+    cliente = ClienteFalso()
+    tratados, falhas = baixar(cliente, tmp_path, atos, HOJE)
+    assert len(cliente.pedidos) == len(tratados) == len(falhas) == 5
