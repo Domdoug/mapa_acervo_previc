@@ -21,8 +21,9 @@ from previc.catalogo import (
     ler_falhas,
     mesclar,
 )
-from previc.converter import converter
+from previc.converter import OCR_PENDENTE, converter
 from previc.modelo import BUSCA_NORMAS, COMPLEMENTAR, Ato, Falha, Filtro
+from previc.ocr import localizar
 from previc.rede import Cliente, ErroRede
 from previc.texto import sem_acento
 
@@ -169,9 +170,12 @@ def executar_conversao(raiz: Path, escolhidos: Sequence[Ato]) -> int:
     prontos = [a for a in escolhidos if any(d.sha256 for d in a.documentos)]
     if not prontos:
         raise ErroUso("Nenhum desses atos foi baixado. Rode antes: previc baixar")
-    falhas = converter(raiz, prontos)
+    ocr = localizar()
+    falhas = converter(raiz, prontos, ocr=ocr)
     _trocar_falhas(raiz, "converter", (a.id for a in prontos), falhas)
     print(f"Conversão: {len(prontos)} atos, {len(falhas)} pendências")
+    if ocr is None and any(f.motivo.startswith(OCR_PENDENTE) for f in falhas):
+        print("Há páginas digitalizadas. Indique o Tesseract em PREVIC_TESSERACT.")
     return PENDENCIAS if falhas else OK
 
 

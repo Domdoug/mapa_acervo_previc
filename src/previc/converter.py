@@ -8,7 +8,7 @@ from collections import Counter
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field, replace
-from itertools import pairwise
+from itertools import pairwise, repeat
 from pathlib import Path, PurePosixPath
 from posixpath import relpath
 from statistics import median
@@ -232,7 +232,29 @@ def _emendar(bloco: _Bloco, linha: Linha, palavras: set[str]) -> None:
     bloco.trechos.extend(linha.trechos[1:])
 
 
-def _blocos(linhas: Sequence[Linha], ocr: dict[int, str]) -> list[_Bloco]:
+def _blocos_ocr(numero: int, texto: str) -> list[_Bloco]:
+    """Parágrafos do texto lido por OCR."""
+    paragrafos: list[str] = []
+    emenda = False
+    for bruta in texto.splitlines():
+        linha = " ".join(bruta.split())
+        if not linha:
+            emenda = False
+            continue
+        novo = _ARTIGO.match(linha) or (
+            emenda and _FIM.search(paragrafos[-1]) and _ITEM.match(linha)
+        )
+        if emenda and not novo:
+            paragrafos[-1] += f" {linha}"
+        else:
+            paragrafos.append(linha)
+        emenda = True
+    if not paragrafos:
+        return [_Bloco(literal=f"> Página {numero}: imagem sem texto reconhecido.")]
+    return [_Bloco([Trecho(p, riscado=False)]) for p in paragrafos]
+
+
+def _blocos(linhas: Sequence[Linha], ocr: dict[int, list[_Bloco]]) -> list[_Bloco]:
     blocos: list[_Bloco] = []
     palavras = _palavras(linhas)
     por_pagina: dict[int, list[Linha]] = {}
@@ -242,7 +264,7 @@ def _blocos(linhas: Sequence[Linha], ocr: dict[int, str]) -> list[_Bloco]:
     for numero in sorted({*por_pagina, *ocr}):
         da_pagina = por_pagina.get(numero, [])
         if numero in ocr:
-            blocos.append(_Bloco(literal=ocr[numero]))
+            blocos.extend(ocr[numero])
             anterior = None
         entrelinha = _entrelinha([x for x in da_pagina if not x.tabela])
         for linha in da_pagina:
@@ -345,16 +367,12 @@ def montar_corpo(
     paginas: Sequence[Pagina], ocr: dict[int, str] | None = None
 ) -> Conversao:
     """Texto do ato em Markdown; `ocr` traz o texto lido por página."""
-    lidas = {n: t for n, t in (ocr or {}).items() if t.strip()}
+    lidas = ocr or {}
     vazias = tuple(p.numero for p in paginas if p.sem_texto)
     pendentes = tuple(n for n in vazias if n not in lidas)
-    literais = {
-        n: "\n\n".join(map(escapar, _paragrafos_ocr(t))) for n, t in lidas.items()
-    }
-    literais |= {
-        n: f"> Página {n} sem texto: é imagem e ainda não foi lida por OCR."
-        for n in pendentes
-    }
+    imagens = {n: _blocos_ocr(n, t) for n, t in lidas.items()}
+    aviso = "> Página {} sem texto: é imagem e ainda não foi lida por OCR."
+    imagens |= {n: [_Bloco(literal=aviso.format(n))] for n in pendentes}
     # O pouco texto de uma página digitalizada também está na imagem lida.
     com_texto = [p for p in paginas if p.numero not in lidas]
     linhas, publicacao, retiradas = _limpar(com_texto)
@@ -364,8 +382,10 @@ def montar_corpo(
             publicacao = f"DOU de {achado['data']}"
 
     partes: list[str] = []
-    blocos = _blocos(linhas, literais)
-    conservadas = retiradas
+    blocos = _blocos(linhas, imagens)
+    conservadas = retiradas - sum(
+        contar_letras(_simples(b.trechos)) for n in lidas for b in imagens[n]
+    )
     for i, bloco in enumerate(blocos):
         if bloco.literal:
             partes.append(bloco.literal)
@@ -394,10 +414,6 @@ def montar_corpo(
         extracao=extracao,
         paginas_sem_texto=pendentes,
     )
-
-
-def _paragrafos_ocr(texto: str) -> list[str]:
-    return [" ".join(p.split()) for p in re.split(r"\n\s*\n", texto) if p.strip()]
 
 
 # --- Arquivo ----------------------------------------------------------------
@@ -481,6 +497,11 @@ def _documento(ato: Ato, doc: Documento, conversao: Conversao) -> str:
         f"# {titulo}",
         _ligacao("PDF original", doc.caminho, destino),
     ]
+    if "ocr" in conversao.extracao and conversao.extracao != OCR_PENDENTE:
+        partes.append(
+            "> Texto lido por OCR: pode ter erros de leitura e não mostra trechos "
+            "riscados. Confira no PDF."
+        )
     if outros:
         partes.append(
             "\n".join(
@@ -546,14 +567,19 @@ def converter_ato(
     return tuple(falhas)
 
 
-def converter(raiz: Path, atos: Sequence[Ato], processos: int = 4) -> tuple[Falha, ...]:
+def converter(
+    raiz: Path,
+    atos: Sequence[Ato],
+    processos: int = 4,
+    ocr: LeitorOcr | None = None,
+) -> tuple[Falha, ...]:
     """Converte vários atos; a ordem das pendências segue a dos atos."""
     if processos <= 1 or len(atos) <= 1:
-        return tuple(f for ato in atos for f in converter_ato(raiz, ato))
+        return tuple(f for ato in atos for f in converter_ato(raiz, ato, ocr))
     with ProcessPoolExecutor(max_workers=processos) as executor:
         # Lotes pequenos: um ato pode ter centenas de páginas.
         lote = max(1, min(8, len(atos) // (processos * 8)))
         resultados = executor.map(
-            converter_ato, [raiz] * len(atos), atos, chunksize=lote
+            converter_ato, repeat(raiz), atos, repeat(ocr), chunksize=lote
         )
         return tuple(f for falhas in resultados for f in falhas)
