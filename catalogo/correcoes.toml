@@ -6,3 +6,9 @@
 # valor = "2024-05-27"
 # motivo = "por que a fonte está errada"      (obrigatório)
 # documento = "1234"      só quando campo = "papel"
+
+[[correcao]]
+id = "bn867"
+campo = "ano"
+valor = 2025
+motivo = "2023 é o ano do acordo aditado; o termo aditivo é de 17/06/2025"

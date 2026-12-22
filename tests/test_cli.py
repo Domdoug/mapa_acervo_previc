@@ -5,8 +5,10 @@ from pathlib import Path
 import pytest
 
 from falsos import ClienteFalso, resposta_busca_normas
-from previc.catalogo import ler_atos
-from previc.cli import main
+from previc.busca_normas import converter_registro
+from previc.catalogo import ler_atos, ler_falhas
+from previc.cli import ATOS, FALHAS, main
+from previc.modelo import Ato
 
 
 def _catalogar(raiz: Path, cliente: ClienteFalso) -> int:
@@ -53,3 +55,48 @@ def test_saida_em_cp1252_nao_falha(
     assert _catalogar(tmp_path / "ação→", cliente) == 0
     sys.stdout.flush()
     assert "incluídos" in saida.getvalue().decode("utf-8")
+
+
+PDFS = {
+    d.url: b"%PDF-1.5 " + d.id.encode()
+    for r in resposta_busca_normas()["data"]
+    for d in converter_registro(r).documentos
+}
+
+
+def _baixar(raiz: Path, *opcoes: str, arquivos: dict[str, bytes] | None = None) -> int:
+    cliente = ClienteFalso(PDFS if arquivos is None else arquivos)
+    return main(["--raiz", str(raiz), "baixar", *opcoes], cliente=cliente)
+
+
+def test_baixar_com_filtro_atualiza_catalogo(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _catalogar(tmp_path, ClienteFalso(busca_normas=resposta_busca_normas()))
+    filtro = ("--tipo", "portaria previc", "--numero", "1020", "--ano", "2026")
+    assert _baixar(tmp_path, *filtro) == 0
+    baixados = [a.id for a in ler_atos(tmp_path / ATOS) if _tem_pdf(a)]
+    assert baixados == ["bn2265"]
+    assert _baixar(tmp_path, *filtro, arquivos={}) == 0
+    assert "1 já baixados" in capsys.readouterr().out
+
+
+def _tem_pdf(ato: Ato) -> bool:
+    return any(d.sha256 for d in ato.documentos)
+
+
+def test_baixar_tudo_registra_pendencia_e_depois_a_retira(tmp_path: Path) -> None:
+    _catalogar(tmp_path, ClienteFalso(busca_normas=resposta_busca_normas()))
+    assert _baixar(tmp_path, "--ano", "2026", arquivos={}) == 1
+    assert len(ler_falhas(tmp_path / FALHAS)) == 2
+    assert _baixar(tmp_path) == 1
+    # Resta só a Portaria 208/2019, que não tem PDF no portal.
+    assert [f.ato_id for f in ler_falhas(tmp_path / FALHAS)] == ["bn1555"]
+
+
+def test_filtro_sem_resultado_avisa(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _catalogar(tmp_path, ClienteFalso(busca_normas=resposta_busca_normas()))
+    assert _baixar(tmp_path, "--numero", "999999") == 2
+    assert "Nenhum ato" in capsys.readouterr().err

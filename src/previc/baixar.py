@@ -1,0 +1,113 @@
+"""Download dos PDFs, com verificação de integridade."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+from collections.abc import Callable, Sequence
+from dataclasses import replace
+from datetime import date
+from pathlib import Path
+
+from previc.modelo import Ato, Documento, Falha
+from previc.rede import Cliente, ErroRede
+from previc.texto import nome_documento, slug
+
+
+class ErroConteudo(ValueError):
+    """O que a fonte enviou não serve como documento."""
+
+
+def pasta(ato: Ato) -> str:
+    """Subpasta do ato: tipo e ano."""
+    return f"{slug(ato.tipo, 60)}/{ato.ano or 'sem-ano'}"
+
+
+def caminho_pdf(ato: Ato, doc: Documento) -> str:
+    """Caminho do PDF, relativo à raiz do acervo."""
+    return f"fonte/{pasta(ato)}/{nome_documento(ato, doc)}.pdf"
+
+
+def resumo(dados: bytes) -> str:
+    """SHA-256 em hexadecimal."""
+    return hashlib.sha256(dados).hexdigest()
+
+
+def _gravar(destino: Path, dados: bytes) -> None:
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    temporario = destino.with_suffix(".parcial")
+    temporario.write_bytes(dados)
+    os.replace(temporario, destino)  # noqa: PTH105 — troca atômica
+
+
+def baixar_documento(
+    cliente: Cliente,
+    raiz: Path,
+    ato: Ato,
+    doc: Documento,
+    hoje: date,
+    conferir: bool = False,
+) -> Documento:
+    """Baixa o documento se for preciso e devolve seu registro atualizado.
+
+    Se o conteúdo mudou na origem, a versão anterior é guardada com parte de
+    seu hash no nome. Arquivo local que não confere com o registro é
+    considerado corrompido e apenas substituído.
+    """
+    caminho = doc.caminho or caminho_pdf(ato, doc)
+    destino = raiz / caminho
+    local = resumo(destino.read_bytes()) if destino.exists() else ""
+    integro = bool(local) and local == doc.sha256
+    if integro and not conferir:
+        return doc
+    dados = cliente.bytes(doc.url)
+    if b"%PDF-" not in dados[:1024]:
+        raise ErroConteudo("a resposta não é um PDF")
+    novo = resumo(dados)
+    if integro and novo == local:
+        return doc
+    anteriores = doc.anteriores
+    if local and local != novo and (integro or (doc.caminho and not doc.sha256)):
+        guardado = str(Path(caminho).with_suffix(f".{local[:8]}.pdf").as_posix())
+        _gravar(raiz / guardado, destino.read_bytes())
+        if guardado not in anteriores:
+            anteriores = (*anteriores, guardado)
+    if local != novo:
+        _gravar(destino, dados)
+    return replace(
+        doc,
+        caminho=caminho,
+        sha256=novo,
+        bytes=len(dados),
+        baixado_em=hoje.isoformat(),
+        anteriores=anteriores,
+    )
+
+
+def baixar(
+    cliente: Cliente,
+    raiz: Path,
+    atos: Sequence[Ato],
+    hoje: date,
+    conferir: bool = False,
+    salvar: Callable[[Ato], None] = lambda _: None,
+) -> tuple[tuple[Ato, ...], tuple[Falha, ...]]:
+    """Baixa os documentos dos atos; `salvar` recebe cada ato concluído."""
+    atualizados, falhas = [], []
+    for ato in atos:
+        documentos = []
+        if not ato.documentos:
+            onde = f"; links: {', '.join(ato.links)}" if ato.links else ""
+            falhas.append(Falha(ato.id, "", "baixar", f"sem PDF na fonte{onde}"))
+        for doc in ato.documentos:
+            try:
+                documentos.append(
+                    baixar_documento(cliente, raiz, ato, doc, hoje, conferir)
+                )
+            except (ErroRede, ErroConteudo, OSError) as erro:
+                documentos.append(doc)
+                falhas.append(Falha(ato.id, doc.id, "baixar", str(erro)))
+        atualizado = replace(ato, documentos=tuple(documentos))
+        atualizados.append(atualizado)
+        salvar(atualizado)
+    return tuple(atualizados), tuple(falhas)
