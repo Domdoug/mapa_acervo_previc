@@ -9,7 +9,7 @@ from collections.abc import Iterable, Sequence
 from datetime import date, datetime
 from pathlib import Path
 
-from previc import busca_normas
+from previc import busca_normas, complementares
 from previc.baixar import baixar
 from previc.catalogo import (
     ErroCatalogo,
@@ -23,12 +23,14 @@ from previc.catalogo import (
 )
 from previc.modelo import BUSCA_NORMAS, COMPLEMENTAR, Ato, Falha, Filtro
 from previc.rede import Cliente, ErroRede
+from previc.texto import sem_acento
 
 OK, PENDENCIAS, ERRO = 0, 1, 2
 
 ATOS = Path("catalogo/atos.jsonl")
 CORRECOES = Path("catalogo/correcoes.toml")
 FALHAS = Path("catalogo/falhas.jsonl")
+FONTES = Path("fontes_complementares.toml")
 _SALVAR_A_CADA = 25
 
 
@@ -74,17 +76,60 @@ def _trocar_falhas(
     gravar_falhas(raiz / FALHAS, [*mantidas, *novas])
 
 
-def catalogar(raiz: Path, cliente: Cliente) -> int:
-    """Atualiza o catálogo com o que as fontes informam."""
-    antigos = ler_atos(raiz / ATOS)
-    novos = aplicar_correcoes(busca_normas.coletar(cliente), raiz / CORRECOES)
-    atos, m = mesclar(antigos, novos, BUSCA_NORMAS)
-    gravar_atos(raiz / ATOS, atos)
-    print(
-        f"Busca-Normas: {len(novos)} atos; {len(m.incluidos)} incluídos, "
-        f"{len(m.alterados)} alterados, {len(m.ausentes)} ausentes"
-    )
-    return OK
+def _avisar_repetidos(atos: Sequence[Ato]) -> None:
+    """Avisa sobre ato complementar que o Busca-Normas também tem."""
+    do_portal = {
+        (sem_acento(a.tipo), a.numero, a.ano)
+        for a in atos
+        if a.origem == BUSCA_NORMAS and a.numero
+    }
+    for ato in atos:
+        chave = (sem_acento(ato.tipo), ato.numero, ato.ano)
+        if ato.origem == COMPLEMENTAR and chave in do_portal:
+            print(f"Aviso: {ato.titulo} já está no Busca-Normas", file=sys.stderr)
+
+
+def catalogar(raiz: Path, cliente: Cliente, origem: str) -> int:
+    """Atualiza o catálogo; uma fonte com erro não impede as outras."""
+    resultado = OK
+    for fonte in (BUSCA_NORMAS, COMPLEMENTAR):
+        if origem and origem != fonte:
+            continue
+        nome = "Busca-Normas" if fonte == BUSCA_NORMAS else "Complementares"
+        falhas: tuple[Falha, ...] = ()
+        try:
+            if fonte == BUSCA_NORMAS:
+                novos = busca_normas.coletar(cliente)
+            else:
+                entradas = complementares.ler_entradas(raiz / FONTES)
+                novos, falhas = complementares.coletar(cliente, entradas)
+                gravar_falhas(
+                    raiz / FALHAS,
+                    [
+                        *(
+                            f
+                            for f in ler_falhas(raiz / FALHAS)
+                            if f.etapa != "catalogar"
+                        ),
+                        *falhas,
+                    ],
+                )
+        except (ErroCatalogo, ErroRede, complementares.ErroComplementares) as erro:
+            print(f"Erro em {nome}: {erro}", file=sys.stderr)
+            resultado = ERRO
+            continue
+        novos = aplicar_correcoes(novos, raiz / CORRECOES)
+        atos, m = mesclar(ler_atos(raiz / ATOS), novos, fonte)
+        gravar_atos(raiz / ATOS, atos)
+        print(
+            f"{nome}: {len(novos)} atos; {len(m.incluidos)} incluídos, "
+            f"{len(m.alterados)} alterados, {len(m.ausentes)} ausentes"
+        )
+        if falhas:
+            print(f"{nome}: {len(falhas)} links não aproveitados; veja {FALHAS}")
+        if fonte == COMPLEMENTAR:
+            _avisar_repetidos(atos)
+    return resultado
 
 
 def executar_download(
@@ -133,7 +178,7 @@ def _analisador() -> argparse.ArgumentParser:
     )
     comandos = analisador.add_subparsers(dest="comando", metavar="comando")
     cat = comandos.add_parser("catalogar", help="atualiza o catálogo de atos")
-    cat.add_argument("--origem", choices=[BUSCA_NORMAS], default="")
+    cat.add_argument("--origem", choices=[BUSCA_NORMAS, COMPLEMENTAR], default="")
     bai = comandos.add_parser(
         "baixar", parents=[recorte], help="baixa os PDFs que faltam"
     )
@@ -151,7 +196,7 @@ def _filtro(args: argparse.Namespace) -> Filtro:
 
 def _executar(args: argparse.Namespace, cliente: Cliente) -> int:
     if args.comando == "catalogar":
-        return catalogar(args.raiz, cliente)
+        return catalogar(args.raiz, cliente, args.origem)
     escolhidos = _escolher(args.raiz, _filtro(args))
     return executar_download(args.raiz, cliente, escolhidos, args.conferir_arquivos)
 

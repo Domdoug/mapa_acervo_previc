@@ -1,0 +1,51 @@
+# Atos fora do Busca-Normas da PREVIC.
+#
+# [[pagina]]: página com links para PDFs. `filtro` escolhe os links pelo texto;
+#             `titulo` substitui o texto do link.
+# [[ato]]:    um PDF avulso. Exige também `titulo`, com número e data.
+#
+# Exemplo de ato avulso:
+#
+# [[ato]]
+# url = "https://www.gov.br/.../portaria.pdf"
+# tipo = "Portaria MPS"
+# orgao = "MPS"
+# titulo = "Portaria MPS nº 1, de 2 de janeiro de 2026"
+
+[[pagina]]
+url = "https://www.gov.br/previdencia/pt-br/assuntos/rpps/legislacao-dos-rpps/notas-tecnicas"
+tipo = "Nota MPS"
+orgao = "MPS"
+
+[[pagina]]
+url = "https://www.gov.br/previdencia/pt-br/assuntos/rpps/legislacao-dos-rpps/notas-de-edicao-ou-alteracao-de-atos-normativos"
+tipo = "Nota de Ato Normativo MPS"
+orgao = "MPS"
+
+[[pagina]]
+url = "https://www.gov.br/previdencia/pt-br/assuntos/rpps/legislacao-dos-rpps/oficios-circulares"
+tipo = "Ofício Circular MPS"
+orgao = "MPS"
+
+[[pagina]]
+url = "https://www.gov.br/previdencia/pt-br/assuntos/rpps/legislacao-dos-rpps/orientacoes"
+tipo = "Orientação MPS"
+orgao = "MPS"
+
+[[pagina]]
+url = "https://www.gov.br/previdencia/pt-br/assuntos/rpps/legislacao-dos-rpps/pareceres"
+tipo = "Parecer MPS"
+orgao = "MPS"
+
+[[pagina]]
+url = "https://www.gov.br/previdencia/pt-br/assuntos/rpps/destaques/portaria-mtp-no-1-467-de-02-junho-de-2022"
+tipo = "Portaria MTP"
+orgao = "MTP"
+filtro = "Portaria MTP nº 1.467"
+
+[[pagina]]
+url = "https://www.gov.br/previdencia/pt-br/assuntos/previdencia-complementar/coletanea-de-normas"
+tipo = "Coletânea"
+orgao = "MPS"
+titulo = "Coletânea de Normas da Previdência Complementar"
+filtro = "Atualizado em"

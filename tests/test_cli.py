@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from falsos import ClienteFalso, resposta_busca_normas
+from falsos import DADOS, ClienteFalso, resposta_busca_normas
 from previc.busca_normas import converter_registro
 from previc.catalogo import ler_atos, ler_falhas
 from previc.cli import ATOS, FALHAS, main
@@ -100,3 +100,47 @@ def test_filtro_sem_resultado_avisa(
     _catalogar(tmp_path, ClienteFalso(busca_normas=resposta_busca_normas()))
     assert _baixar(tmp_path, "--numero", "999999") == 2
     assert "Nenhum ato" in capsys.readouterr().err
+
+
+FONTE = "https://mps.test/orientacoes"
+
+
+def _com_fonte(raiz: Path) -> bytes:
+    (raiz / "fontes_complementares.toml").write_text(
+        f'[[pagina]]\nurl = "{FONTE}"\ntipo = "Orientação MPS"\norgao = "MPS"\n',
+        encoding="utf-8",
+    )
+    return (DADOS / "orientacoes.html").read_bytes()
+
+
+def test_catalogar_todas_as_origens(tmp_path: Path) -> None:
+    html = _com_fonte(tmp_path)
+    cliente = ClienteFalso({FONTE: html}, resposta_busca_normas())
+    assert main(["--raiz", str(tmp_path), "catalogar"], cliente=cliente) == 0
+    assert len(ler_atos(tmp_path / ATOS)) == 9
+
+
+def test_uma_fonte_fora_do_ar_nao_impede_a_outra(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    html = _com_fonte(tmp_path)
+    cliente = ClienteFalso({FONTE: html})
+    assert main(["--raiz", str(tmp_path), "catalogar"], cliente=cliente) == 2
+    atos = ler_atos(tmp_path / ATOS)
+    assert len(atos) == 2
+    assert not any(a.ausente for a in atos)
+    assert "Busca-Normas" in capsys.readouterr().err
+
+
+def test_ato_avulso_que_ja_existe_no_busca_normas_gera_aviso(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "fontes_complementares.toml").write_text(
+        '[[ato]]\nurl = "https://x.test/a.pdf"\ntipo = "Portaria Previc"\n'
+        'orgao = "Previc"\n'
+        'titulo = "Portaria Previc nº 1.020, de 15 de dezembro de 2026"\n',
+        encoding="utf-8",
+    )
+    cliente = ClienteFalso(busca_normas=resposta_busca_normas())
+    main(["--raiz", str(tmp_path), "catalogar"], cliente=cliente)
+    assert "já está no Busca-Normas" in capsys.readouterr().err
