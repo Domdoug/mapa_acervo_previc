@@ -1,7 +1,70 @@
 [project]
 name = "previc"
 version = "0.1.0"
-description = "Add your description here"
+description = "Acervo local de normativos da PREVIC e do Ministério da Previdência"
 readme = "README.md"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "lxml>=6.2.1",
+    "pymupdf>=2.3",
+    "requests>=2.34.2",
+]
+
+[project.scripts]
+previc = "previc.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.11.0,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv]
+link-mode = "copy"
+
+[tool.pytest.ini_options]
+addopts = ["--strict-config", "--strict-markers", "-ra"]
+# Aviso é erro; uma exceção precisa de linha própria aqui, com a justificativa.
+filterwarnings = ["error"]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+src = ["src", "tests"]
+target-version = "py314"
+# O ruff também formata blocos de código em Markdown; textos e normas ficam fora.
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+# Mesmas famílias de regras do Sistema Atuarial (DEC-059).
+select = [
+    "E4", "E7", "E9", "F", "I",
+    "ARG", "B", "C4", "DTZ", "FURB", "ISC", "N", "PERF", "PIE", "PT", "PTH",
+    "RET", "RUF", "SIM", "UP",
+]
+# Exceções do domínio levam o prefixo "Erro", em português; laço com append e
+# mensagem montada lê melhor que extend.
+ignore = ["N818", "PERF401"]
+allowed-confusables = ["–", "—", "‘", "’", "×", "º", "ª", "°"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+files = ["src", "tests"]
+mypy_path = ["src", "tests"]
+strict = true
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+# O PyMuPDF não publica anotações de tipo completas.
+module = ["pymupdf"]
+ignore_missing_imports = true
+
+[dependency-groups]
+dev = [
+    "lxml-stubs>=0.5.1",
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+    "types-requests>=2.33.0.20261030",
+]

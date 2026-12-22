@@ -1,0 +1,8 @@
+# Acertos manuais sobre o que as fontes informam. Prevalecem sobre a coleta.
+#
+# [[correcao]]
+# id = "bn754"            identificador do ato no catálogo
+# campo = "data"          ano, data, situacao ou papel
+# valor = "2024-05-27"
+# motivo = "por que a fonte está errada"      (obrigatório)
+# documento = "1234"      só quando campo = "papel"

@@ -8,3 +8,17 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Caches de ferramentas
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# PDFs originais: fora do Git; o SHA-256 de cada um fica no catálogo.
+/fonte/
+
+# Índice de busca, refeito por "previc indexar".
+/indice/
+
+# Rascunho de execução do plano
+/.superpowers/
