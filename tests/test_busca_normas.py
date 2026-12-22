@@ -108,3 +108,9 @@ def test_coleta_incompleta_falha() -> None:
 def test_resposta_sem_os_campos_esperados_falha() -> None:
     with pytest.raises(ErroCatalogo, match="formato"):
         coletar(ClienteFalso(busca_normas={"outra": "coisa"}))
+
+
+def test_registro_ja_traz_os_papeis() -> None:
+    ato = converter_registro(_registro(49))
+    principais = [d.id for d in ato.documentos if d.papel == "principal"]
+    assert principais == ["1539"]

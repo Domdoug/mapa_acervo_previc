@@ -9,6 +9,7 @@ from typing import Any
 
 from previc.catalogo import ErroCatalogo
 from previc.modelo import BUSCA_NORMAS, Ato, Documento, Relacao, Situacao
+from previc.papeis import definir_papeis
 from previc.rede import Cliente
 from previc.texto import ano_do_titulo, data_do_titulo, numero_do_titulo
 
@@ -99,7 +100,7 @@ def converter_registro(r: Mapping[str, Any]) -> Ato:
         if not a.get("cod_fonte")
     )
     tipo = _limpo(r["nome_especie"])
-    return Ato(
+    ato = Ato(
         id=f"bn{r['codigo']}",
         origem=BUSCA_NORMAS,
         tipo=tipo,
@@ -121,6 +122,7 @@ def converter_registro(r: Mapping[str, Any]) -> Ato:
         documentos=documentos,
         divergencia=divergencia,
     )
+    return definir_papeis(ato)
 
 
 def coletar(cliente: Cliente) -> tuple[Ato, ...]:
