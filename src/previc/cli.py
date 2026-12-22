@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import sys
 from collections.abc import Iterable, Sequence
+from dataclasses import asdict
 from datetime import date, datetime
 from pathlib import Path
 
@@ -22,7 +24,15 @@ from previc.catalogo import (
     mesclar,
 )
 from previc.converter import OCR_PENDENTE, converter
-from previc.modelo import BUSCA_NORMAS, COMPLEMENTAR, Ato, Falha, Filtro
+from previc.indice import ErroIndice, buscar, indexar
+from previc.modelo import (
+    BUSCA_NORMAS,
+    COMPLEMENTAR,
+    SITUACOES,
+    Ato,
+    Falha,
+    Filtro,
+)
 from previc.ocr import localizar
 from previc.rede import Cliente, ErroRede
 from previc.texto import sem_acento
@@ -179,6 +189,39 @@ def executar_conversao(raiz: Path, escolhidos: Sequence[Ato]) -> int:
     return PENDENCIAS if falhas else OK
 
 
+def executar_indexacao(raiz: Path) -> int:
+    """Refaz o índice de busca."""
+    total = indexar(raiz, _ler_catalogo(raiz))
+    print(f"Índice: {total} trechos")
+    return OK
+
+
+def executar_busca(args: argparse.Namespace) -> int:
+    """Mostra os trechos encontrados, para leitura ou em JSON."""
+    achados = buscar(
+        args.raiz,
+        " ".join(args.consulta),
+        _filtro(args),
+        situacao=args.situacao,
+        redacao_anterior=args.redacao_anterior,
+        tudo=args.tudo,
+        limite=args.limite,
+    )
+    if args.json:
+        print(json.dumps([asdict(a) for a in achados], ensure_ascii=False, indent=2))
+        return OK
+    if not achados:
+        print("Nada encontrado.")
+    for i, a in enumerate(achados, start=1):
+        dispositivo = f" — {a.dispositivo}" if a.dispositivo else ""
+        aviso = " | REDAÇÃO ANTERIOR" if a.redacao_anterior else ""
+        print(f"{i}. {a.titulo}{dispositivo}")
+        print(f"   [{a.situacao} | {a.versao}{aviso}]")
+        print(f"   {a.trecho}")
+        print(f"   {a.caminho}\n")
+    return OK
+
+
 def _analisador() -> argparse.ArgumentParser:
     recorte = argparse.ArgumentParser(add_help=False)
     recorte.add_argument("--tipo", default="", help='exemplo: "Resolução CNPC"')
@@ -206,6 +249,22 @@ def _analisador() -> argparse.ArgumentParser:
     comandos.add_parser(
         "converter", parents=[recorte], help="gera os Markdowns dos PDFs baixados"
     )
+    comandos.add_parser("indexar", help="refaz o índice de busca")
+    bus = comandos.add_parser("buscar", parents=[recorte], help="pesquisa no acervo")
+    bus.add_argument("consulta", nargs="+", help="palavras ou frase")
+    bus.add_argument("--situacao", choices=SITUACOES, default="")
+    bus.add_argument(
+        "--redacao-anterior",
+        action="store_true",
+        help="inclui o texto riscado, já substituído ou revogado",
+    )
+    bus.add_argument(
+        "--tudo",
+        action="store_true",
+        help="inclui outras versões, documentos de apoio e a coletânea",
+    )
+    bus.add_argument("--limite", type=int, default=20)
+    bus.add_argument("--json", action="store_true", help="saída para programas e IA")
     return analisador
 
 
@@ -216,6 +275,10 @@ def _filtro(args: argparse.Namespace) -> Filtro:
 def _executar(args: argparse.Namespace, cliente: Cliente) -> int:
     if args.comando == "catalogar":
         return catalogar(args.raiz, cliente, args.origem)
+    if args.comando == "indexar":
+        return executar_indexacao(args.raiz)
+    if args.comando == "buscar":
+        return executar_busca(args)
     escolhidos = _escolher(args.raiz, _filtro(args))
     if args.comando == "converter":
         return executar_conversao(args.raiz, escolhidos)
@@ -232,7 +295,7 @@ def main(argv: Sequence[str] | None = None, cliente: Cliente | None = None) -> i
         return OK
     try:
         return _executar(args, cliente or Cliente())
-    except (ErroCatalogo, ErroRede, ErroUso, OSError) as erro:
+    except (ErroCatalogo, ErroIndice, ErroRede, ErroUso, OSError) as erro:
         print(f"Erro: {erro}", file=sys.stderr)
         return ERRO
     except KeyboardInterrupt:
