@@ -1,9 +1,5 @@
 {"ato_id": "bn92", "documento_id": "2388", "etapa": "baixar", "motivo": "https://previc.bnweb.org/scripts/bnweb/bnmapi.exe?router=upload/2388: resposta HTTP 403"}
 {"ato_id": "bn1555", "documento_id": "", "etapa": "baixar", "motivo": "sem PDF na fonte; links: http://intraprevic/previc/sitepages/atos%20oficiais.aspx?RootFolder=%2Fprevic%2FAtos%20Oficiais%2F2019%2FMar%C3%A7o&FolderCTID=0x0120008160CC22C8EBFB49B9B4E049205EC735&View=%7BFACBD416%2D5E0C%2D45E0%2DA1F6%2D70A498388035%7D"}
-{"ato_id": "bn1615", "documento_id": "", "etapa": "baixar", "motivo": "sem PDF na fonte; links: https://www.in.gov.br/web/dou/-/portaria-n-884-de-17-de-setembro-de-2018-42374837"}
-{"ato_id": "bn1721", "documento_id": "", "etapa": "baixar", "motivo": "sem PDF na fonte; links: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=15&data=02/08/2005"}
 {"ato_id": "bn2260", "documento_id": "2622", "etapa": "baixar", "motivo": "a resposta não é um PDF"}
 {"ato_id": "bn2261", "documento_id": "2623", "etapa": "baixar", "motivo": "a resposta não é um PDF"}
 {"ato_id": "bn2262", "documento_id": "2624", "etapa": "baixar", "motivo": "a resposta não é um PDF"}
-{"ato_id": "nota-tecnica-sei-n-1107-2026-mps-de-11-de-setembro-de-2026", "documento_id": "pdf", "etapa": "baixar", "motivo": "https://www.gov.br/previdencia/pt-br/assuntos/rpps/legislacao-dos-rpps/2026/1-sei_63914945_nota_tecnica_1107.pdf: resposta HTTP 404"}
-{"ato_id": "quadro-comparativo-resolucao-4963-2021-de-para", "documento_id": "", "etapa": "catalogar", "motivo": "não é PDF: Quadro Comparativo Resolução 4963 2021 DE PARA — https://www.gov.br/previdencia/pt-br/assuntos/rpps/legislacao-dos-rpps/arquivos/2024/Quadro_Comparativo_Resolucao__4963_2021_DE_PARA_version_20_11_2023.xlsx"}
