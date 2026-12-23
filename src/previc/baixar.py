@@ -9,6 +9,7 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
+from previc.banco_central import ErroBancoCentral, pagina_para_guardar
 from previc.modelo import Ato, Documento, Falha
 from previc.rede import Cliente, ErroRede
 from previc.texto import nome_documento, slug
@@ -26,8 +27,9 @@ def pasta(ato: Ato) -> str:
 
 
 def caminho_pdf(ato: Ato, doc: Documento) -> str:
-    """Caminho do PDF, relativo à raiz do acervo."""
-    return f"fonte/{pasta(ato)}/{nome_documento(ato, doc)}.pdf"
+    """Caminho do original, relativo à raiz do acervo."""
+    extensao = ".html" if doc.arquivo.endswith(".html") else ".pdf"
+    return f"fonte/{pasta(ato)}/{nome_documento(ato, doc)}{extensao}"
 
 
 def _caminho_livre(ato: Ato, doc: Documento) -> str:
@@ -75,14 +77,17 @@ def baixar_documento(
     if integro and not conferir:
         return doc
     dados = cliente.bytes(doc.url)
-    if b"%PDF-" not in dados[:1024]:
+    if caminho.endswith(".html"):
+        dados = pagina_para_guardar(dados)
+    elif b"%PDF-" not in dados[:1024]:
         raise ErroConteudo("a resposta não é um PDF")
     novo = resumo(dados)
     if integro and novo == local:
         return doc
     anteriores = doc.anteriores
     if local and local != novo and (integro or (doc.caminho and not doc.sha256)):
-        guardado = str(Path(caminho).with_suffix(f".{local[:8]}.pdf").as_posix())
+        original = Path(caminho)
+        guardado = original.with_suffix(f".{local[:8]}{original.suffix}").as_posix()
         _gravar(raiz / guardado, destino.read_bytes())
         if guardado not in anteriores:
             anteriores = (*anteriores, guardado)
@@ -125,7 +130,7 @@ def baixar(
                 documentos.append(
                     baixar_documento(cliente, raiz, ato, doc, hoje, conferir)
                 )
-            except (ErroRede, ErroConteudo, OSError) as erro:
+            except (ErroRede, ErroConteudo, ErroBancoCentral, OSError) as erro:
                 documentos.append(doc)
                 falhas.append(Falha(ato.id, doc.id, "baixar", str(erro)))
                 seguidas = seguidas + 1 if isinstance(erro, ErroRede) else 0

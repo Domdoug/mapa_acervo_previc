@@ -44,6 +44,18 @@ input, select, .acao {
 select { max-width: 240px; }
 .acao { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--foco); outline-offset: 1px; }
+.periodos { margin: 0 0 16px; }
+.periodos .topo { margin-bottom: 4px; }
+.barras { display: flex; align-items: flex-end; gap: 2px; height: 150px; border-bottom: 1px solid var(--fio); }
+.barras button {
+  flex: 1 1 0; min-width: 0; height: 100%; padding: 0; border: 0; background: none; cursor: pointer;
+  display: flex; flex-direction: column; justify-content: flex-end; font-size: 11px; line-height: 15px;
+}
+.barras i { display: block; width: 100%; max-width: 28px; align-self: center; background: var(--foco); border-radius: 4px 4px 0 0; }
+.barras button:hover, .barras button[aria-pressed="true"] { background: var(--meio); }
+.barras button:focus-visible { outline-offset: -2px; }
+.barras span { white-space: nowrap; align-self: center; }
+.eixo { display: flex; justify-content: space-between; font-size: 13px; }
 .quadro {
   overflow: auto; max-height: 72vh; background: var(--folha);
   border: 1px solid var(--fio); border-radius: 8px;
@@ -105,6 +117,12 @@ details ul { margin: 8px 0; padding-left: 20px; }
     <button class="acao" type="reset">Limpar</button>
   </form>
 
+  <section class="periodos" id="periodos" aria-label="Atos por ano">
+    <div class="topo"><h2>Atos por ano</h2><span class="suave" id="periodos-pico"></span></div>
+    <div class="barras" id="barras"></div>
+    <div class="eixo suave" id="eixo"></div>
+  </section>
+
   <div class="quadro" id="quadro" tabindex="-1"><table id="grade"></table></div>
   <ul class="legenda">
     <li><span class="amostra"></span> todos convertidos</li>
@@ -116,6 +134,7 @@ details ul { margin: 8px 0; padding-left: 20px; }
     <summary>Como ler este mapa</summary>
     <ul>
       <li>Cada número é a quantidade de atos daquele tipo e ano. Clique nele para ver a lista.</li>
+      <li>O gráfico soma os atos de cada ano e segue os filtros. Clique em uma barra para ver a lista.</li>
       <li>O nome do tipo lista todos os anos; o ano lista todos os tipos.</li>
       <li>A situação é a que o Busca-Normas informa. Atos do Ministério ficam como “a-confirmar”, pois as páginas não informam vigência.</li>
       <li>“Texto” abre o Markdown e “PDF” abre o original, ambos neste computador. “Fonte” abre o portal e precisa de internet.</li>
@@ -229,6 +248,7 @@ function celula(grupo, tipo, ano) {
 
 function desenhar() {
   const visiveis = filtrados();
+  desenharPeriodos(visiveis);
   const porTipo = Map.groupBy(visiveis, (a) => a.tipo);
   const colunas = anos.filter((ano) => visiveis.some((a) => a.ano === ano));
   const cabeca = novo("tr");
@@ -263,9 +283,38 @@ function desenhar() {
   marcar();
 }
 
+function desenharPeriodos(visiveis) {
+  const porAno = Map.groupBy(visiveis.filter((a) => a.ano), (a) => a.ano);
+  el("periodos").hidden = !porAno.size;
+  if (!porAno.size) return;
+  // Escala contínua: anos sem atos também aparecem.
+  const inicio = Math.min(...porAno.keys());
+  const fim = Math.max(...porAno.keys());
+  const quantos = (ano) => porAno.get(ano)?.length ?? 0;
+  const maior = Math.max(...[...porAno.values()].map((g) => g.length));
+  const barras = [];
+  for (let ano = inicio; ano <= fim; ano++) {
+    const n = quantos(ano);
+    const b = botao("", undefined, ano, `${ano}: ${atos(n)}`);
+    b.disabled = !n;
+    if (n === maior) b.append(novo("span", numero(n)));
+    const barra = novo("i");
+    barra.style.height = `${n ? Math.max(2, Math.round((n / maior) * 128)) : 0}px`;
+    b.append(barra);
+    barras.push(b);
+  }
+  el("barras").replaceChildren(...barras);
+  const meio = Math.round((inicio + fim) / 2);
+  const marcas = fim - inicio > 3 ? [inicio, meio, fim] : [...new Set([inicio, fim])];
+  el("eixo").replaceChildren(...marcas.map((ano) => novo("span", String(ano))));
+  const picos = [...porAno].sort((a, b) => b[1].length - a[1].length).slice(0, 3);
+  el("periodos-pico").textContent =
+    `mais atos: ${picos.map(([ano, g]) => `${ano} (${numero(g.length)})`).join(", ")}`;
+}
+
 function marcar() {
   const chave = recorte && `${recorte.tipo ?? ""}|${recorte.ano ?? ""}`;
-  for (const b of el("grade").querySelectorAll("td button")) {
+  for (const b of document.querySelectorAll("#grade td button, #barras button")) {
     b.setAttribute("aria-pressed", String(b.dataset.chave === chave));
   }
 }
@@ -277,7 +326,7 @@ function item(ato, nota) {
   const elos = novo("p", undefined, "elos");
   elos.append(novo("span", ato.situacao + (ato.ausente ? ", ausente do portal" : ""), "suave"));
   if (ato.md) elos.append(elo("Texto", ato.md));
-  if (ato.pdf) elos.append(elo("PDF", ato.pdf));
+  if (ato.pdf) elos.append(elo(ato.pdf.endsWith(".pdf") ? "PDF" : "Página", ato.pdf));
   if (ato.url) elos.append(elo("Fonte", ato.url));
   li.append(elos);
   for (const n of nota) li.append(novo("p", n, "nota"));

@@ -94,6 +94,14 @@ orgao = "MPS"
 titulo = "Portaria MPS nº 1, de 2 de janeiro de 2026"
 ```
 
+Normas do CMN e do Banco Central vêm do site deles, com a situação informada:
+
+```toml
+[[banco_central]]
+tipo = "Resolução CMN"
+numero = "5272"
+```
+
 `[[pagina]]` acompanha uma página inteira e traz os PDFs publicados nela.
 
 ## Limites

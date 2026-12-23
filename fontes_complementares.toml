@@ -3,6 +3,7 @@
 # [[pagina]]: página com links para PDFs. `filtro` escolhe os links pelo texto;
 #             `titulo` substitui o texto do link.
 # [[ato]]:    um PDF avulso. Exige também `titulo`, com número e data.
+# [[banco_central]]: norma do CMN ou do Banco Central, por `tipo` e `numero`.
 #
 # Exemplo de ato avulso:
 #
@@ -49,3 +50,12 @@ tipo = "Coletânea"
 orgao = "MPS"
 titulo = "Coletânea de Normas da Previdência Complementar"
 filtro = "Atualizado em"
+
+# Aplicação dos recursos dos RPPS. A 5.272/2025 revogou a 4.963/2021.
+[[banco_central]]
+tipo = "Resolução CMN"
+numero = "4963"
+
+[[banco_central]]
+tipo = "Resolução CMN"
+numero = "5272"

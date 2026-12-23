@@ -46,6 +46,8 @@ class ClienteFalso(Cliente):
 
     def json(self, url: str, params: Mapping[str, str]) -> dict[str, Any]:
         self.pedidos.append(f"{url}?page={params.get('page')}")
+        if url in self.arquivos:
+            return dict(json.loads(self.arquivos[url].decode("utf-8-sig")))
         if self.busca_normas is None:
             raise ErroRede(f"{url}: sem resposta")
         return dict(self.busca_normas)

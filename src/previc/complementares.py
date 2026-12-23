@@ -12,6 +12,12 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 from lxml import etree, html
 
+from previc.banco_central import (
+    API,
+    ErroBancoCentral,
+    ato_da_norma,
+    pagina_da_norma,
+)
 from previc.modelo import COMPLEMENTAR, Ato, Documento, Falha
 from previc.rede import Cliente
 from previc.texto import (
@@ -23,7 +29,10 @@ from previc.texto import (
 )
 
 _AREAS = ('//*[@id="content-core"]', '//*[@id="content"]')
+_ESPECIES: tuple[Especie, ...] = ("pagina", "ato", "banco_central")
 _CAMPOS = {"url", "tipo", "orgao", "titulo", "filtro"}
+
+type Especie = Literal["pagina", "ato", "banco_central"]
 
 
 class ErroComplementares(ValueError):
@@ -32,20 +41,34 @@ class ErroComplementares(ValueError):
 
 @dataclass(frozen=True)
 class Entrada:
-    """Uma página com links ou um ato avulso da lista de fontes.
+    """Uma página com links, um ato avulso ou uma norma do Banco Central.
 
     `filtro` escolhe os links pelo texto; `titulo` substitui esse texto.
     """
 
-    especie: Literal["pagina", "ato"]
+    especie: Especie
     url: str
     tipo: str
     orgao: str
     titulo: str = ""
     filtro: str = ""
+    numero: str = ""
 
 
-def _entrada(especie: Literal["pagina", "ato"], valores: Mapping[str, Any]) -> Entrada:
+def _do_banco_central(valores: Mapping[str, Any]) -> Entrada:
+    tipo = str(valores.get("tipo", "")).strip()
+    numero = str(valores.get("numero", "")).replace(".", "").strip()
+    if not tipo or not numero.isdecimal() or set(valores) - {"tipo", "numero"}:
+        raise ErroComplementares(
+            f"[[banco_central]] {tipo} {numero}: informe só tipo e numero"
+        )
+    url = pagina_da_norma(tipo, numero)
+    return Entrada("banco_central", url, tipo, orgao="", numero=numero)
+
+
+def _entrada(especie: Especie, valores: Mapping[str, Any]) -> Entrada:
+    if especie == "banco_central":
+        return _do_banco_central(valores)
     onde = f"[[{especie}]] {valores.get('url', '')}".strip()
     desconhecidos = set(valores) - _CAMPOS
     if desconhecidos:
@@ -67,7 +90,7 @@ def ler_entradas(caminho: Path) -> tuple[Entrada, ...]:
         raise ErroComplementares(f"{caminho.name}: {erro}") from erro
     entradas = tuple(
         _entrada(especie, valores)
-        for especie in ("pagina", "ato")
+        for especie in _ESPECIES
         for valores in dados.get(especie, [])
     )
     if not entradas:
@@ -200,6 +223,13 @@ def coletar(
     for entrada in entradas:
         if entrada.especie == "ato":
             atos.append(_montar(entrada, entrada.titulo, "", entrada.url))
+            continue
+        if entrada.especie == "banco_central":
+            dados = cliente.json(API, {"p1": entrada.tipo, "p2": entrada.numero})
+            try:
+                atos.append(ato_da_norma(dados, entrada.tipo, entrada.numero))
+            except ErroBancoCentral as erro:
+                raise ErroComplementares(str(erro)) from erro
             continue
         novos, pendentes = atos_da_pagina(cliente.bytes(entrada.url), entrada)
         atos.extend(novos)

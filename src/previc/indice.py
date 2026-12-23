@@ -86,7 +86,9 @@ def _separar_cabecalho(markdown: str) -> tuple[str, list[str]]:
             versao = str(json.loads(linha.split(": ", 1)[1]))
     blocos = [b for b in corpo.strip().split("\n\n") if b.strip()]
     while blocos and (
-        blocos[0].startswith(("# ", "[PDF original](", "> Texto lido por OCR"))
+        blocos[0].startswith(
+            ("# ", "[PDF original](", "[Página original](", "> Texto lido por OCR")
+        )
         or _LIGACOES.fullmatch(blocos[0])
     ):
         blocos.pop(0)

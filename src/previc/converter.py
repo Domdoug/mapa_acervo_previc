@@ -15,6 +15,7 @@ from statistics import median
 from typing import Protocol
 
 from previc.baixar import pasta
+from previc.banco_central import ler_pagina
 from previc.catalogo import gravar_texto
 from previc.modelo import BUSCA_NORMAS, Ato, Documento, Falha
 from previc.pdf import (
@@ -428,7 +429,7 @@ def caminho_md(ato: Ato, doc: Documento) -> str:
 
 def _versao(ato: Ato, doc: Documento) -> str:
     if ato.origem != BUSCA_NORMAS:
-        return f"conforme arquivo {doc.arquivo}"
+        return doc.descricao or f"conforme arquivo {doc.arquivo}"
     descricao = sem_acento(doc.descricao)
     marcas = r"consolidada|compilada|com alteracoes|republicada|retificada"
     if doc.descricao and (doc.papel != "principal" or re.search(marcas, descricao)):
@@ -494,10 +495,12 @@ def _documento(ato: Ato, doc: Documento, conversao: Conversao) -> str:
     if doc.papel != "principal":
         titulo += f" — {escapar(doc.descricao or doc.arquivo)}"
         outros = [d for d in outros if d.papel == "principal"]
+    original = "PDF" if doc.caminho.endswith(".pdf") else "Página"
+    original += " original"
     partes = [
         cabecalho(ato, doc, conversao),
         f"# {titulo}",
-        _ligacao("PDF original", doc.caminho, destino),
+        _ligacao(original, doc.caminho, destino),
     ]
     if "ocr" in conversao.extracao and conversao.extracao != OCR_PENDENTE:
         partes.append(
@@ -548,7 +551,8 @@ def converter_ato(
             continue
         origem = raiz / doc.caminho
         try:
-            paginas = ler_pdf(origem)
+            do_site = origem.suffix == ".html"
+            paginas = ler_pagina(origem) if do_site else ler_pdf(origem)
             conversao = montar_corpo(paginas, _ler_ocr(origem, paginas, ocr))
         except Exception as erro:
             motivo = f"PDF não pôde ser lido ({type(erro).__name__}: {erro})"
