@@ -2,13 +2,31 @@
 #
 # [[correcao]]
 # id = "bn754"            identificador do ato no catálogo
-# campo = "data"          ano, data, situacao ou papel
+# campo = "data"          ano, data, situacao, papel ou documento
 # valor = "2024-05-27"
 # motivo = "por que a fonte está errada"      (obrigatório)
 # documento = "1234"      só quando campo = "papel"
+#
+# Com campo = "documento", `valor` é outro endereço oficial (PDF ou página do
+# Diário Oficial) para ato sem arquivo no portal, e `descricao` diz de onde vem.
+# Se o portal passar a ter o arquivo, ele prevalece.
 
 [[correcao]]
 id = "bn867"
 campo = "ano"
 valor = 2025
 motivo = "2023 é o ano do acordo aditado; o termo aditivo é de 17/06/2025"
+
+[[correcao]]
+id = "bn1615"
+campo = "documento"
+valor = "https://www.in.gov.br/web/dou/-/portaria-n-884-de-17-de-setembro-de-2018-42374837"
+descricao = "texto do Diário Oficial da União"
+motivo = "o Busca-Normas só traz o link do Diário Oficial"
+
+[[correcao]]
+id = "bn1721"
+campo = "documento"
+valor = "https://normativos.bcb.gov.br/Lists/Normativos/Attachments/48387/Res_3305_v2_L.pdf"
+descricao = "PDF do Banco Central"
+motivo = "o Busca-Normas só traz a página do Diário Oficial de 02/08/2005"

@@ -13,6 +13,8 @@ SITUACOES: tuple[Situacao, ...] = ("vigente", "alterado", "revogado", "a-confirm
 
 BUSCA_NORMAS = "busca-normas"
 COMPLEMENTAR = "complementar"
+# Documento indicado em `correcoes.toml` para ato sem arquivo no portal.
+ALTERNATIVO = "alternativo"
 
 
 @dataclass(frozen=True)

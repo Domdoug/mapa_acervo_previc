@@ -196,3 +196,16 @@ def test_titulos_longos_iguais_nao_dividem_o_mesmo_arquivo() -> None:
     entrada = Entrada("pagina", "https://mps.test/", "Nota MPS", "MPS")
     atos, _ = atos_da_pagina(pagina, entrada)
     assert len({caminho_pdf(a, a.documentos[0]) for a in atos}) == 2
+
+
+def test_link_a_ignorar_nao_vira_ato_nem_pendencia() -> None:
+    entrada = replace(NOTAS, ignorar="quadro comparativo")
+    atos, falhas = atos_da_pagina(
+        _pagina(
+            ("https://mps.test/a.pdf", "Nota Técnica nº 1, de 2 de janeiro de 2026"),
+            ("https://mps.test/q.xlsx", "Quadro Comparativo DE PARA"),
+        ),
+        entrada,
+    )
+    assert len(atos) == 1
+    assert not falhas

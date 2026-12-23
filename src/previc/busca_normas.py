@@ -76,7 +76,9 @@ def converter_registro(r: Mapping[str, Any]) -> Ato:
     ano = ano_do_titulo(titulo)
     divergencia = ""
     if ano and campo and campo.year != ano:
-        divergencia = f"o título indica {ano}; o portal informa {campo:%d/%m/%Y}"
+        divergencia = (
+            f"o título indica {ano}; o cadastro do portal traz {campo:%d/%m/%Y}"
+        )
     if ano is None:
         referencia = data or publicacao
         ano = referencia.year if referencia else 0

@@ -35,7 +35,9 @@ def test_registro_ignora_anexos_e_links_de_outros_atos() -> None:
 def test_ano_vem_do_titulo_e_divergencia_e_registrada() -> None:
     ato = converter_registro(_registro(258))
     assert (ato.ano, ato.data) == (2002, "2002-12-23")
-    assert "23/12/2022" in ato.divergencia
+    assert ato.divergencia == (
+        "o título indica 2002; o cadastro do portal traz 23/12/2022"
+    )
 
 
 def test_sem_ano_no_titulo_usa_o_campo_de_data() -> None:

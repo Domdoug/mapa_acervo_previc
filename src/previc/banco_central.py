@@ -118,6 +118,11 @@ def ato_da_norma(dados: Mapping[str, Any], tipo: str, numero: str) -> Ato:
     )
 
 
+def montar_pagina(texto: str) -> bytes:
+    """Página simples e segura com o texto do ato em HTML."""
+    return _MODELO.format(texto).encode("utf-8")
+
+
 def pagina_para_guardar(resposta: bytes) -> bytes:
     """Página HTML com o texto oficial contido na resposta."""
     try:
@@ -125,7 +130,7 @@ def pagina_para_guardar(resposta: bytes) -> bytes:
     except ValueError as erro:
         raise ErroBancoCentral("resposta inesperada do Banco Central") from erro
     texto = _ficha(dados, "resposta")["Texto"].replace("\r\n", "\n").strip()
-    return _MODELO.format(texto).encode("utf-8")
+    return montar_pagina(texto)
 
 
 def _risca(no: html.HtmlElement) -> bool:

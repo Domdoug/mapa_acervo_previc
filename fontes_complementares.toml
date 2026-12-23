@@ -1,7 +1,8 @@
 # Atos fora do Busca-Normas da PREVIC.
 #
 # [[pagina]]: página com links para PDFs. `filtro` escolhe os links pelo texto;
-#             `titulo` substitui o texto do link.
+#             `titulo` substitui o texto do link; `ignorar` dispensa os links
+#             com esse texto.
 # [[ato]]:    um PDF avulso. Exige também `titulo`, com número e data.
 # [[banco_central]]: norma do CMN ou do Banco Central, por `tipo` e `numero`.
 #
@@ -17,6 +18,8 @@
 url = "https://www.gov.br/previdencia/pt-br/assuntos/rpps/legislacao-dos-rpps/notas-tecnicas"
 tipo = "Nota MPS"
 orgao = "MPS"
+# Planilha de apoio; a própria Resolução CMN 4.963 está abaixo.
+ignorar = "Quadro Comparativo"
 
 [[pagina]]
 url = "https://www.gov.br/previdencia/pt-br/assuntos/rpps/legislacao-dos-rpps/notas-de-edicao-ou-alteracao-de-atos-normativos"

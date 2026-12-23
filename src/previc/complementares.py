@@ -30,7 +30,7 @@ from previc.texto import (
 
 _AREAS = ('//*[@id="content-core"]', '//*[@id="content"]')
 _ESPECIES: tuple[Especie, ...] = ("pagina", "ato", "banco_central")
-_CAMPOS = {"url", "tipo", "orgao", "titulo", "filtro"}
+_CAMPOS = {"url", "tipo", "orgao", "titulo", "filtro", "ignorar"}
 
 type Especie = Literal["pagina", "ato", "banco_central"]
 
@@ -43,7 +43,8 @@ class ErroComplementares(ValueError):
 class Entrada:
     """Uma página com links, um ato avulso ou uma norma do Banco Central.
 
-    `filtro` escolhe os links pelo texto; `titulo` substitui esse texto.
+    `filtro` escolhe os links pelo texto, `ignorar` dispensa os que não interessam
+    e `titulo` substitui esse texto.
     """
 
     especie: Especie
@@ -52,6 +53,7 @@ class Entrada:
     orgao: str
     titulo: str = ""
     filtro: str = ""
+    ignorar: str = ""
     numero: str = ""
 
 
@@ -195,6 +197,8 @@ def atos_da_pagina(
             continue
         texto = next((t for t in map(_texto, repetidas) if t), "")
         if entrada.filtro and sem_acento(entrada.filtro) not in sem_acento(texto):
+            continue
+        if entrada.ignorar and sem_acento(entrada.ignorar) in sem_acento(texto):
             continue
         if not urlsplit(url).path.lower().endswith(".pdf"):
             falhas.append(

@@ -104,6 +104,18 @@ numero = "5272"
 
 `[[pagina]]` acompanha uma página inteira e traz os PDFs publicados nela.
 
+Se o ato está no Busca-Normas, mas sem arquivo, indique outro endereço oficial em
+`catalogo/correcoes.toml`: um PDF ou a página do ato no Diário Oficial.
+
+```toml
+[[correcao]]
+id = "bn1721"
+campo = "documento"
+valor = "https://normativos.bcb.gov.br/.../Res_3305_v2_L.pdf"
+descricao = "PDF do Banco Central"
+motivo = "o Busca-Normas só traz a página do Diário Oficial"
+```
+
 ## Limites
 
 - O acervo cobre o que as fontes publicam; o portal não é exaustivo.

@@ -147,3 +147,39 @@ def test_novo_principal_por_correcao_rebaixa_o_anterior(tmp_path: Path) -> None:
     )
     documentos = aplicar_correcoes([ato], correcao)[0].documentos
     assert [d.papel for d in documentos] == ["versao", "principal"]
+
+
+_ALTERNATIVO = (
+    'id="bn2265"\ncampo="documento"\nvalor="https://www.bcb.gov.br/x/Res_1.pdf"\n'
+    'descricao="PDF do Banco Central"\nmotivo="o portal só traz um link"'
+)
+
+
+def test_documento_alternativo_para_ato_sem_arquivo(tmp_path: Path) -> None:
+    correcao = _correcao(tmp_path, _ALTERNATIVO)
+    (ato,) = aplicar_correcoes([replace(ATO_1020, documentos=())], correcao)
+    (doc,) = ato.documentos
+    assert (doc.id, doc.arquivo, doc.papel) == ("alternativo", "Res_1.pdf", "principal")
+    assert doc.url == "https://www.bcb.gov.br/x/Res_1.pdf"
+    assert doc.descricao == "PDF do Banco Central"
+
+
+def test_documento_do_portal_prevalece_sobre_o_alternativo(tmp_path: Path) -> None:
+    correcao = _correcao(tmp_path, _ALTERNATIVO)
+    assert aplicar_correcoes([ATO_1020], correcao) == (ATO_1020,)
+
+
+def test_documento_alternativo_em_pagina(tmp_path: Path) -> None:
+    pagina = _ALTERNATIVO.replace("bcb.gov.br/x/Res_1.pdf", "in.gov.br/web/dou/-/p-1")
+    (ato,) = aplicar_correcoes(
+        [replace(ATO_1020, documentos=())], _correcao(tmp_path, pagina)
+    )
+    assert ato.documentos[0].arquivo == "p-1.html"
+
+
+def test_documento_alternativo_exige_https(tmp_path: Path) -> None:
+    texto = _ALTERNATIVO.replace("https://", "http://")
+    with pytest.raises(ErroCatalogo, match="bn2265"):
+        aplicar_correcoes(
+            [replace(ATO_1020, documentos=())], _correcao(tmp_path, texto)
+        )

@@ -65,3 +65,12 @@ def test_erro_distingue_link_quebrado_de_portal_fora_do_ar(
     with pytest.raises(ErroRede) as erro:
         cliente.bytes("https://x.test/a.pdf")
     assert erro.value.fora_do_ar is fora_do_ar
+
+
+def test_arquivo_e_pedido_como_faz_um_navegador() -> None:
+    # O gov.br responde 404 a alguns PDFs quando só se aceita "*/*".
+    cliente, sessao = _cliente(b"%PDF", b"{}")
+    cliente.bytes(URL)
+    cliente.json(URL, {})
+    assert sessao.opcoes[0]["headers"]["Accept"].startswith("text/html")
+    assert not sessao.opcoes[1]["headers"]

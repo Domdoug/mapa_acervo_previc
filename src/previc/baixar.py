@@ -9,7 +9,9 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
+from previc import diario_oficial
 from previc.banco_central import ErroBancoCentral, pagina_para_guardar
+from previc.diario_oficial import ErroDiarioOficial
 from previc.modelo import Ato, Documento, Falha
 from previc.rede import Cliente, ErroRede
 from previc.texto import nome_documento, slug
@@ -19,6 +21,9 @@ _FALHAS_SEGUIDAS = 5
 
 class ErroConteudo(ValueError):
     """O que a fonte enviou não serve como documento."""
+
+
+_ERROS = (ErroRede, ErroConteudo, ErroBancoCentral, ErroDiarioOficial, OSError)
 
 
 def pasta(ato: Ato) -> str:
@@ -78,7 +83,10 @@ def baixar_documento(
         return doc
     dados = cliente.bytes(doc.url)
     if caminho.endswith(".html"):
-        dados = pagina_para_guardar(dados)
+        if doc.url.startswith(diario_oficial.SITE):
+            dados = diario_oficial.pagina_para_guardar(dados)
+        else:
+            dados = pagina_para_guardar(dados)
     elif b"%PDF-" not in dados[:1024]:
         raise ErroConteudo("a resposta não é um PDF")
     novo = resumo(dados)
@@ -130,7 +138,7 @@ def baixar(
                 documentos.append(
                     baixar_documento(cliente, raiz, ato, doc, hoje, conferir)
                 )
-            except (ErroRede, ErroConteudo, ErroBancoCentral, OSError) as erro:
+            except _ERROS as erro:
                 documentos.append(doc)
                 falhas.append(Falha(ato.id, doc.id, "baixar", str(erro)))
                 caiu = isinstance(erro, ErroRede) and erro.fora_do_ar

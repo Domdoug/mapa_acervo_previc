@@ -10,6 +10,8 @@ import requests
 
 AGENTE = "Mozilla/5.0 (coletor de normas; uso pessoal)"
 _LIMITE_SEGUNDOS = 60
+# Sem isto, o gov.br responde 404 a alguns PDFs que existem.
+_ACEITA = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
 
 
 class ErroRede(RuntimeError):
@@ -41,7 +43,11 @@ class Cliente:
         self._usado = False
 
     def _pedir[T](
-        self, url: str, params: Mapping[str, str], ler: Callable[[requests.Response], T]
+        self,
+        url: str,
+        params: Mapping[str, str],
+        ler: Callable[[requests.Response], T],
+        aceita: str = "",
     ) -> T:
         motivo = ""
         for tentativa in range(self._tentativas):
@@ -50,7 +56,10 @@ class Cliente:
             self._usado = True
             try:
                 resposta = self._sessao.get(
-                    url, params=dict(params), timeout=_LIMITE_SEGUNDOS
+                    url,
+                    params=dict(params),
+                    headers={"Accept": aceita} if aceita else {},
+                    timeout=_LIMITE_SEGUNDOS,
                 )
             except requests.RequestException as erro:
                 motivo = f"sem resposta ({type(erro).__name__})"
@@ -79,4 +88,4 @@ class Cliente:
 
     def bytes(self, url: str) -> bytes:
         """Conteúdo bruto da URL."""
-        return self._pedir(url, {}, lambda resposta: resposta.content)
+        return self._pedir(url, {}, lambda resposta: resposta.content, _ACEITA)

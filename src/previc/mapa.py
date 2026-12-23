@@ -37,14 +37,26 @@ def estado(raiz: Path, ato: Ato, falhas: Sequence[Falha]) -> Estado:
     return _estado(raiz, ato, {f.ato_id for f in falhas})
 
 
+def _pendencia(ato: Ato, falha: Falha) -> str:
+    """Motivo; diz quando falta só um documento que acompanha o ato."""
+    doc = next((d for d in ato.documentos if d.id == falha.documento_id), None)
+    principal = _principal(ato)
+    if doc is None or doc is principal or principal is None or not principal.sha256:
+        return falha.motivo
+    return (
+        "O texto do ato está no acervo; falta só o documento "
+        f"“{doc.descricao or doc.arquivo}”: {falha.motivo}"
+    )
+
+
 def dados_do_mapa(
     raiz: Path, atos: Sequence[Ato], falhas: Sequence[Falha]
 ) -> dict[str, Any]:
     """Conteúdo do mapa, com caminhos relativos à pasta `docs`."""
-    motivos: dict[str, list[str]] = {}
+    por_ato: dict[str, list[Falha]] = {}
     for falha in falhas:
-        motivos.setdefault(falha.ato_id, []).append(falha.motivo)
-    com_falha = set(motivos)
+        por_ato.setdefault(falha.ato_id, []).append(falha)
+    com_falha = set(por_ato)
     linhas = []
     for ato in atos:
         doc = _principal(ato)
@@ -66,7 +78,7 @@ def dados_do_mapa(
                 "url": ato.url,
                 "ausente": ato.ausente,
                 "divergencia": ato.divergencia,
-                "pendencias": motivos.get(ato.id, []),
+                "pendencias": [_pendencia(ato, f) for f in por_ato.get(ato.id, [])],
             }
         )
     contagem = Counter(x["estado"] for x in linhas)

@@ -118,3 +118,15 @@ def test_comando_mapa(cenario: Cenario, capsys: pytest.CaptureFixture[str]) -> N
     gravar_falhas(raiz / FALHAS, falhas)
     assert main(["--raiz", str(raiz), "mapa"]) == 0
     assert "mapa_acervo.html" in capsys.readouterr().out
+
+
+def test_pendencia_de_apoio_informa_que_o_texto_principal_existe(
+    tmp_path: Path,
+) -> None:
+    apoio = replace(DOC, id="9", descricao="Relatório", papel="apoio")
+    ato = _ato("bn1", baixado=True)
+    ato = replace(ato, documentos=(*ato.documentos, apoio))
+    dados = dados_do_mapa(tmp_path, [ato], [Falha("bn1", "9", "baixar", "HTTP 403")])
+    assert dados["atos"][0]["pendencias"] == [
+        "O texto do ato está no acervo; falta só o documento “Relatório”: HTTP 403"
+    ]

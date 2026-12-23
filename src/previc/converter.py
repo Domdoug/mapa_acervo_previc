@@ -17,7 +17,7 @@ from typing import Protocol
 from previc.baixar import pasta
 from previc.banco_central import ler_pagina
 from previc.catalogo import gravar_texto
-from previc.modelo import BUSCA_NORMAS, Ato, Documento, Falha
+from previc.modelo import ALTERNATIVO, BUSCA_NORMAS, Ato, Documento, Falha
 from previc.pdf import (
     Celula,
     Linha,
@@ -443,6 +443,8 @@ def caminho_md(ato: Ato, doc: Documento) -> str:
 def _versao(ato: Ato, doc: Documento) -> str:
     if ato.origem != BUSCA_NORMAS:
         return doc.descricao or f"conforme arquivo {doc.arquivo}"
+    if doc.id == ALTERNATIVO:
+        return ", ".join(x for x in ("publicação original", doc.descricao) if x)
     descricao = sem_acento(doc.descricao)
     marcas = r"consolidada|compilada|com alteracoes|republicada|retificada"
     if doc.descricao and (doc.papel != "principal" or re.search(marcas, descricao)):
@@ -479,7 +481,7 @@ def cabecalho(ato: Ato, doc: Documento, conversao: Conversao) -> str:
         "redacao_anterior": texto(redacao),
         "publicacao": texto(conversao.publicacao),
         "ementa": texto(ato.ementa),
-        "fonte": texto(ato.url),
+        "fonte": texto(doc.url if doc.id == ALTERNATIVO else ato.url),
         "sha256_pdf": texto(doc.sha256),
         "extracao": texto(conversao.extracao),
         "baixado_em": doc.baixado_em or '""',

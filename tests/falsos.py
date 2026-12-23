@@ -19,9 +19,11 @@ class SessaoFalsa(requests.Session):
         super().__init__()
         self.respostas = respostas
         self.pedidos: list[str] = []
+        self.opcoes: list[dict[str, Any]] = []
 
-    def get(self, url: Any, **_: Any) -> requests.Response:
+    def get(self, url: Any, **opcoes: Any) -> requests.Response:
         self.pedidos.append(str(url))
+        self.opcoes.append(opcoes)
         proxima = self.respostas.pop(0)
         if isinstance(proxima, Exception):
             raise proxima

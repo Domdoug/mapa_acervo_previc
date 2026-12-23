@@ -10,8 +10,18 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
-from previc.modelo import PAPEIS, SITUACOES, Ato, Documento, Falha, Filtro, Relacao
+from previc.modelo import (
+    ALTERNATIVO,
+    PAPEIS,
+    SITUACOES,
+    Ato,
+    Documento,
+    Falha,
+    Filtro,
+    Relacao,
+)
 from previc.texto import sem_acento
 
 
@@ -106,6 +116,16 @@ def gravar_falhas(caminho: Path, falhas: Iterable[Falha]) -> None:
     gravar_texto(caminho, _jsonl(asdict(f) for f in ordenadas))
 
 
+def _com_alternativo(ato: Ato, url: str, descricao: str) -> Ato:
+    """Usa outro endereço oficial enquanto o portal não tiver o arquivo."""
+    if ato.documentos:
+        return ato
+    arquivo = unquote(urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1])
+    if not arquivo.lower().endswith((".pdf", ".html")):
+        arquivo += ".html"
+    return replace(ato, documentos=(Documento(ALTERNATIVO, descricao, arquivo, url),))
+
+
 def _corrigir(ato: Ato, correcao: Mapping[str, Any]) -> Ato:
     campo, valor = correcao.get("campo"), correcao.get("valor")
     if not str(correcao.get("motivo", "")).strip():
@@ -116,6 +136,8 @@ def _corrigir(ato: Ato, correcao: Mapping[str, Any]) -> Ato:
         return replace(ato, data=valor)
     if campo == "situacao" and valor in SITUACOES:
         return replace(ato, situacao=valor)
+    if campo == "documento" and str(valor).startswith("https://"):
+        return _com_alternativo(ato, str(valor), str(correcao.get("descricao", "")))
     if campo == "papel" and valor in PAPEIS:
         alvo = str(correcao.get("documento", ""))
         if alvo in {d.id for d in ato.documentos}:
