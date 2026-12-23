@@ -19,6 +19,7 @@ _OPCOES = (
 )
 _MESMA_LINHA = 2.0
 _NEGRITO = 16
+_LIGADURAS = {"Ɵ": "ti", "ơ": "tí", "Ʃ": "tt"}
 _SUBSTITUIR = {"\xa0": " ", "\t": " ", "\xad": "", "\uf0b7": "•", "\u200b": ""}
 
 
@@ -63,6 +64,7 @@ class _Caractere:
     base: float
     riscado: bool
     negrito: bool
+    ganho: int = 0
 
 
 def contar_letras(texto: str) -> int:
@@ -71,24 +73,35 @@ def contar_letras(texto: str) -> int:
 
 
 def corrigir_ligadura(texto: str, fonte: str, largura: float) -> str:
-    """Desfaz as ligaduras "ti" e "fi" que alguns PDFs gravam trocadas.
+    """Desfaz as ligaduras que alguns PDFs em Calibri gravam trocadas.
 
     "últimos benefícios" vem como "úl/mos beneRcios". A largura, relativa ao
     corpo da letra, denuncia a troca: na Calibri, a barra tem 0,39 e "ti" tem
-    0,55; "R" tem 0,54, "#" tem 0,50 e "fi" tem 0,53.
+    0,55; "R" tem 0,54, "#" tem 0,50 e "fi" tem 0,53. Em
+    negrito e na versão Light, as larguras de "R" são outras. Há ainda as que
+    vêm com letra própria, como em "NormaƟva".
     """
+    if texto in _LIGADURAS:
+        return _LIGADURAS[texto]
     if "Calibri" not in fonte:
         return texto
-    if texto == "/" and largura > 0.5:
+    if texto == "/" and 0.5 < largura < 0.6:
         return "ti"
-    if texto in ("R", "#") and 0.515 < largura < 0.535:
-        return "fi"
+    if fonte.endswith("Calibri") and texto in ("R", "#"):
+        if 0.515 < largura < 0.535:
+            return "fi"
+        if 0.548 < largura < 0.558:
+            return "tí" if texto == "R" else "ti"
     return texto
 
 
-def _segmentos(pagina: Any) -> tuple[list[Traco], list[Traco]]:
-    """Traços horizontais `(x0, x1, y)` e verticais `(y0, y1, x)`."""
-    horizontais, verticais = [], []
+def _segmentos(pagina: Any) -> tuple[list[Traco], list[Traco], list[Traco]]:
+    """Traços horizontais `(x0, x1, y)`, verticais `(y0, y1, x)` e bordas.
+
+    As bordas são os lados horizontais das molduras: servem às tabelas, mas não
+    riscam texto.
+    """
+    horizontais, verticais, bordas = [], [], []
     for desenho in pagina.get_drawings():
         for item in desenho["items"]:
             if item[0] == "l":
@@ -107,23 +120,75 @@ def _segmentos(pagina: Any) -> tuple[list[Traco], list[Traco]]:
                 verticais.append((y0, y1, (x0 + x1) / 2))
             elif item[0] == "re":
                 # Moldura de célula: vale pelos quatro lados.
-                horizontais += [(x0, x1, y0), (x0, x1, y1)]
+                bordas += [(x0, x1, y0), (x0, x1, y1)]
                 verticais += [(y0, y1, x0), (y0, y1, x1)]
-    return horizontais, verticais
+    return horizontais, verticais, bordas
 
 
-def _riscado(caixa: Caixa, tracos: Sequence[Traco]) -> bool:
-    """Há traço à meia altura do caractere; sublinhado fica mais abaixo."""
+def _riscos(caixa: Caixa, tracos: Sequence[Traco]) -> list[Traco]:
+    """Traços que cortam o caractere à meia altura e em quase toda a largura.
+
+    Nos atos conferidos, o risco fica entre 47% e 64% da altura. Sublinhado,
+    molduras e o traço do ordinal vizinho ficam fora desses limites.
+    """
     x0, y0, x1, y1 = caixa
-    meio, altura = (x0 + x1) / 2, y1 - y0
-    topo, fundo = y0 + 0.30 * altura, y0 + 0.72 * altura
-    return any(a <= meio <= b and topo < y < fundo for a, b, y in tracos)
+    altura, minimo = y1 - y0, 0.7 * (x1 - x0)
+    topo, fundo = y0 + 0.40 * altura, y0 + 0.66 * altura
+    return [
+        (a, b, y)
+        for a, b, y in tracos
+        if topo < y < fundo and min(b, x1) - max(a, x0) >= minimo
+    ]
+
+
+class _Visiveis:
+    """Confere na imagem da página se um traço aparece de fato.
+
+    Alguns PDFs trazem traços cobertos, recortados ou da cor do fundo. A página
+    é desenhada uma vez, e só quando há traço a conferir.
+    """
+
+    _AMPLIACAO = 3
+
+    def __init__(self, pagina: Any) -> None:
+        self._pagina = pagina
+        self._imagem: Any = None
+        self._vistos: dict[Traco, bool] = {}
+
+    def __call__(self, traco: Traco) -> bool:
+        if traco not in self._vistos:
+            self._vistos[traco] = self._conferir(traco)
+        return self._vistos[traco]
+
+    def _conferir(self, traco: Traco) -> bool:
+        if self._imagem is None:
+            escala = pymupdf.Matrix(self._AMPLIACAO, self._AMPLIACAO)
+            self._imagem = self._pagina.get_pixmap(
+                matrix=escala, colorspace=pymupdf.csGRAY, alpha=False
+            )
+        imagem = self._imagem
+        x0, x1 = (round(x * self._AMPLIACAO) for x in traco[:2])
+        x0, x1 = max(0, x0), min(imagem.width, x1)
+        meio = round(traco[2] * self._AMPLIACAO)
+        if x1 <= x0 or meio < 4 or meio + 12 >= imagem.height:
+            return False
+        pontos = imagem.samples_mv
+        linhas = [
+            bytes(pontos[y * imagem.stride + x0 : y * imagem.stride + x1])
+            for y in range(meio - 4, meio + 13)
+        ]
+        limite = max(map(max, linhas)) - 25
+        tinta = [sum(p < limite for p in x) / len(x) for x in linhas]
+        # O texto sozinho deixa claros entre as letras; o risco, não. E a letra
+        # riscada continua abaixo do traço, o que não ocorre no sublinhado.
+        return max(tinta[:9]) >= 0.93 and max(tinta[7:]) >= 0.08
 
 
 def _linhas_brutas(
     pagina: Any, tracos: Sequence[Traco]
 ) -> Iterable[tuple[bool, list[_Caractere]]]:
     """Linhas na ordem do arquivo, com a indicação de texto horizontal."""
+    visivel = _Visiveis(pagina)
     for bloco in pagina.get_text("rawdict", flags=_OPCOES)["blocks"]:
         for linha in bloco.get("lines", ()):
             y0, y1 = linha["bbox"][1], linha["bbox"][3]
@@ -136,10 +201,17 @@ def _linhas_brutas(
                     if not texto or not texto.isprintable():
                         continue
                     largura = (c["bbox"][2] - c["bbox"][0]) / (trecho["size"] or 1)
-                    texto = corrigir_ligadura(texto, trecho["font"], largura)
-                    risco = bool(proximos) and _riscado(c["bbox"], proximos)
+                    certo = corrigir_ligadura(texto, trecho["font"], largura)
+                    risco = any(visivel(t) for t in _riscos(c["bbox"], proximos))
                     caracteres.append(
-                        _Caractere(texto, c["bbox"], c["origin"][1], risco, negrito)
+                        _Caractere(
+                            texto=certo,
+                            caixa=c["bbox"],
+                            base=c["origin"][1],
+                            riscado=risco,
+                            negrito=negrito,
+                            ganho=contar_letras(certo) - contar_letras(texto),
+                        )
                     )
             if caracteres:
                 yield linha["dir"][0] > 0.99, caracteres
@@ -248,11 +320,11 @@ def _pode_ter_tabela(horizontais: Sequence[Traco], verticais: Sequence[Traco]) -
 
 
 def _ler_pagina(pagina: Any, numero: int) -> Pagina:
-    horizontais, verticais = _segmentos(pagina)
+    horizontais, verticais, bordas = _segmentos(pagina)
     linhas = _reunir(_linhas_brutas(pagina, horizontais))
     linhas = [x for x in linhas if any(not c.texto.isspace() for c in x)]
     tabelas: list[tuple[Caixa, Linha]] = []
-    if linhas and _pode_ter_tabela(horizontais, verticais):
+    if linhas and _pode_ter_tabela([*horizontais, *bordas], verticais):
         # Sem o modelo de leiaute, que é lento e varia com a posição na página.
         for tabela in pagina.find_tables(use_layout=False).tables:
             caixa: Caixa = tuple(tabela.bbox)
@@ -275,9 +347,8 @@ def _ler_pagina(pagina: Any, numero: int) -> Pagina:
             saida.append(_linha(restantes, numero))
 
     letras = contar_letras(pagina.get_text("text", flags=_OPCOES))
-    # A barra não contava como letra; "ti" conta duas.
-    ganho = {"ti": 2, "fi": 1}
-    letras += sum(ganho.get(c.texto, 0) for linha in linhas for c in linha)
+    # As ligaduras corrigidas mudam a conta: "/" não era letra e "ti" são duas.
+    letras += sum(c.ganho for linha in linhas for c in linha)
     return Pagina(
         numero=numero,
         linhas=tuple(saida),
