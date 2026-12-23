@@ -138,6 +138,12 @@ def _corrigir(ato: Ato, correcao: Mapping[str, Any]) -> Ato:
         return replace(ato, situacao=valor)
     if campo == "documento" and str(valor).startswith("https://"):
         return _com_alternativo(ato, str(valor), str(correcao.get("descricao", "")))
+    if campo == "dispensar":
+        alvo = str(correcao.get("documento", ""))
+        dispensado = next((d for d in ato.documentos if d.id == alvo), None)
+        if alvo and (dispensado is None or dispensado.papel != "principal"):
+            restantes = tuple(d for d in ato.documentos if d.id != alvo)
+            return replace(ato, documentos=restantes)
     if campo == "papel" and valor in PAPEIS:
         alvo = str(correcao.get("documento", ""))
         if alvo in {d.id for d in ato.documentos}:

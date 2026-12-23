@@ -2,14 +2,17 @@
 #
 # [[correcao]]
 # id = "bn754"            identificador do ato no catálogo
-# campo = "data"          ano, data, situacao, papel ou documento
+# campo = "data"          ano, data, situacao, papel, documento ou dispensar
 # valor = "2024-05-27"
 # motivo = "por que a fonte está errada"      (obrigatório)
-# documento = "1234"      só quando campo = "papel"
+# documento = "1234"      quando campo = "papel" ou "dispensar"
 #
 # Com campo = "documento", `valor` é outro endereço oficial (PDF ou página do
 # Diário Oficial) para ato sem arquivo no portal, e `descricao` diz de onde vem.
 # Se o portal passar a ter o arquivo, ele prevalece.
+#
+# Com campo = "dispensar", o `documento` indicado não é baixado nem fica pendente.
+# Não vale para o texto principal, e `valor` não é usado.
 
 [[correcao]]
 id = "bn867"
@@ -30,3 +33,9 @@ campo = "documento"
 valor = "https://normativos.bcb.gov.br/Lists/Normativos/Attachments/48387/Res_3305_v2_L.pdf"
 descricao = "PDF do Banco Central"
 motivo = "o Busca-Normas só traz a página do Diário Oficial de 02/08/2005"
+
+[[correcao]]
+id = "bn92"
+campo = "dispensar"
+documento = "2388"
+motivo = "relatório de análise de impacto (AIR), de acesso restrito; não é norma"

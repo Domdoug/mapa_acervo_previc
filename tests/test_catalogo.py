@@ -183,3 +183,20 @@ def test_documento_alternativo_exige_https(tmp_path: Path) -> None:
         aplicar_correcoes(
             [replace(ATO_1020, documentos=())], _correcao(tmp_path, texto)
         )
+
+
+def test_documento_dispensado_sai_do_ato(tmp_path: Path) -> None:
+    apoio = replace(ATO_1020.documentos[0], id="9", papel="apoio")
+    ato = replace(ATO_1020, documentos=(*ATO_1020.documentos, apoio))
+    texto = 'id="bn2265"\ncampo="dispensar"\ndocumento="9"\nmotivo="x"'
+    correcao = _correcao(tmp_path, texto)
+    assert aplicar_correcoes([ato], correcao) == (ATO_1020,)
+    # Se o portal retirar o documento, a correção não vira erro.
+    assert aplicar_correcoes([ATO_1020], correcao) == (ATO_1020,)
+
+
+def test_texto_principal_nao_pode_ser_dispensado(tmp_path: Path) -> None:
+    principal = ATO_1020.documentos[0].id
+    texto = f'id="bn2265"\ncampo="dispensar"\ndocumento="{principal}"\nmotivo="x"'
+    with pytest.raises(ErroCatalogo, match="bn2265"):
+        aplicar_correcoes([ATO_1020], _correcao(tmp_path, texto))
