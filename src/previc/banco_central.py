@@ -22,7 +22,6 @@ from previc.texto import MESES, slug
 
 _SITE = "https://www.bcb.gov.br"
 API = f"{_SITE}/api/conteudo/app/normativos/exibenormativo"
-_RISCO = {"s", "strike", "del"}
 _ENTRE_PARAGRAFOS = 50.0
 # Sem programas nem acesso à internet ao abrir o arquivo guardado.
 _MODELO = """<!DOCTYPE html>
@@ -78,7 +77,13 @@ def ato_da_norma(dados: Mapping[str, Any], tipo: str, numero: str) -> Ato:
     """Ato do catálogo a partir da resposta do Banco Central."""
     ficha = _ficha(dados, f"{tipo} {numero}")
     # `Data` está em UTC e pode cair no dia seguinte.
-    dia = datetime.strptime(ficha["DataTexto"][:10], "%d/%m/%Y").date()  # noqa: DTZ007
+    try:
+        momento = datetime.strptime(ficha["DataTexto"][:10], "%d/%m/%Y")  # noqa: DTZ007
+    except ValueError as erro:
+        raise ErroBancoCentral(
+            f"{tipo} {numero}: data inesperada, {ficha['DataTexto']}"
+        ) from erro
+    dia = momento.date()
     mes = MESES[dia.month - 1].replace("marco", "março")
     exibido = f"{int(numero):,}".replace(",", ".")
     titulo = f"{tipo} nº {exibido}, de {dia.day} de {mes} de {dia.year}"
@@ -123,11 +128,14 @@ def pagina_para_guardar(resposta: bytes) -> bytes:
     return _MODELO.format(texto).encode("utf-8")
 
 
+def _risca(no: html.HtmlElement) -> bool:
+    return no.tag == "del" or "line-through" in str(no.get("style") or "").lower()
+
+
 def _trechos(no: html.HtmlElement, riscado: bool = False) -> Iterator[Trecho]:
     if not isinstance(no.tag, str):
         return
-    estilo = re.sub(r"\s", "", str(no.get("style") or ""))
-    riscado = riscado or no.tag in _RISCO or "line-through" in estilo
+    riscado = riscado or _risca(no)
     yield Trecho(" " if no.tag == "br" else no.text or "", riscado)
     for filho in no:
         yield from _trechos(filho, riscado)
@@ -140,12 +148,22 @@ def ler_pagina(caminho: Path) -> tuple[Pagina, ...]:
     `letras` conta o texto inteiro. Assim, a conversão acusa o que estiver fora
     de parágrafos, como tabelas.
     """
-    documento = html.fromstring(caminho.read_bytes())
+    # O leitor de HTML fecha <s> antes de <p> e perderia o risco; <del>, não.
+    bruto = re.sub(
+        rb"<(/?)(?:s|strike)(?=[\s>])",
+        rb"<\1del",
+        caminho.read_bytes(),
+        flags=re.IGNORECASE,
+    )
+    documento = html.fromstring(bruto)
     corpo = documento.find("body")
     if corpo is None:
         raise ErroBancoCentral("página guardada sem texto")
     etree.strip_elements(corpo, "title", "style", "script", with_tail=False)
-    trechos = [tuple(t for t in _trechos(p) if t.texto) for p in corpo.iter("p")]
+    trechos = [
+        tuple(t for t in _trechos(p, any(map(_risca, p.iterancestors()))) if t.texto)
+        for p in corpo.iter("p")
+    ]
     cheios = [t for t in trechos if "".join(x.texto for x in t).strip()]
     altura = 4 * _ENTRE_PARAGRAFOS * (len(cheios) + 1)
     linhas = tuple(

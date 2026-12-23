@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from falsos import DADOS, ClienteFalso
-from previc.baixar import baixar
+from previc.baixar import baixar, caminho_pdf
 from previc.catalogo import mesclar
 from previc.complementares import (
     Entrada,
@@ -187,3 +187,12 @@ def test_lista_do_projeto_e_valida() -> None:
     raiz = Path(__file__).parents[1]
     entradas = ler_entradas(raiz / "fontes_complementares.toml")
     assert len([e for e in entradas if e.especie == "pagina"]) == 7
+
+
+def test_titulos_longos_iguais_nao_dividem_o_mesmo_arquivo() -> None:
+    titulo = "Nota Técnica " + "muito " * 13 + "a 1/2026"
+    links = "".join(f'<li><a href="/{n}.pdf">{titulo}</a></li>' for n in (1, 2))
+    pagina = f'<div id="content-core">{links}</div>'.encode()
+    entrada = Entrada("pagina", "https://mps.test/", "Nota MPS", "MPS")
+    atos, _ = atos_da_pagina(pagina, entrada)
+    assert len({caminho_pdf(a, a.documentos[0]) for a in atos}) == 2

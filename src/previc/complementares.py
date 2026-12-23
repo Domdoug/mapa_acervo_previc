@@ -167,7 +167,8 @@ def _sem_repetir(atos: Sequence[Ato]) -> tuple[Ato, ...]:
         chave, n = ato.id, 1
         while chave in por_id:
             n += 1
-            chave = f"{ato.id}-{n}"
+            # O final não pode ser cortado depois, no nome do arquivo.
+            chave = f"{slug(ato.id, 90)}-{n}"
         por_id[chave] = replace(ato, id=chave)
     return tuple(por_id.values())
 

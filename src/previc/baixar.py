@@ -66,8 +66,8 @@ def baixar_documento(
 ) -> Documento:
     """Baixa o documento se for preciso e devolve seu registro atualizado.
 
-    Se o conteúdo mudou na origem, a versão anterior é guardada com parte de
-    seu hash no nome. Arquivo local que não confere com o registro é
+    Se o conteúdo mudou na origem, ou se outro documento usava o mesmo nome, o
+    arquivo anterior é guardado com parte de seu hash no nome. Arquivo local que não confere com o registro é
     considerado corrompido e apenas substituído.
     """
     caminho = doc.caminho or _caminho_livre(ato, doc)
@@ -85,7 +85,7 @@ def baixar_documento(
     if integro and novo == local:
         return doc
     anteriores = doc.anteriores
-    if local and local != novo and (integro or (doc.caminho and not doc.sha256)):
+    if local and local != novo and (integro or not doc.sha256):
         original = Path(caminho)
         guardado = original.with_suffix(f".{local[:8]}{original.suffix}").as_posix()
         _gravar(raiz / guardado, destino.read_bytes())
@@ -133,7 +133,8 @@ def baixar(
             except (ErroRede, ErroConteudo, ErroBancoCentral, OSError) as erro:
                 documentos.append(doc)
                 falhas.append(Falha(ato.id, doc.id, "baixar", str(erro)))
-                seguidas = seguidas + 1 if isinstance(erro, ErroRede) else 0
+                caiu = isinstance(erro, ErroRede) and erro.fora_do_ar
+                seguidas = seguidas + 1 if caiu else 0
             else:
                 seguidas = 0
         atualizado = replace(ato, documentos=tuple(documentos))

@@ -155,12 +155,23 @@ def indexar(raiz: Path, atos: Sequence[Ato]) -> int:
 
 def _expressoes(consulta: str) -> tuple[str, ...]:
     """Frase exata e, depois, todas as palavras em qualquer ordem."""
+    consulta = re.sub(r"\bartigos?\b", "art", consulta, flags=re.IGNORECASE)
+    consulta = re.sub(r"(?<=\d)\s?[oº°]\b|(?<=\d)°", "", consulta)
     palavras = re.findall(r"\w+", consulta.replace("_", " "))
     if not palavras:
         return ()
-    frase = f'"{" ".join(palavras)}"'
+
+    def alternativas(termos: Sequence[str]) -> str:
+        """O texto traz "4º" ou "4"; a consulta aceita os dois."""
+        ordinal = " ".join(f"{t}º" if t.isdecimal() else t for t in termos)
+        simples = " ".join(termos)
+        if ordinal == simples:
+            return f'"{simples}"'
+        return f'("{simples}" OR "{ordinal}")'
+
+    frase = alternativas(palavras)
     fortes = [p for p in palavras if not _COMUNS.fullmatch(p)] or palavras
-    soltas = " ".join(f'"{p}"' for p in fortes)
+    soltas = " AND ".join(alternativas([p]) for p in fortes)
     return (frase,) if soltas == frase else (frase, soltas)
 
 
@@ -194,8 +205,8 @@ def buscar(
 ) -> tuple[Resultado, ...]:
     """Trechos que atendem à consulta, dos mais aos menos relevantes.
 
-    A redação anterior só entra quando pedida, e vem identificada e depois do
-    texto atual. `tudo` inclui outras versões, documentos de apoio e coletânea.
+    A redação anterior só entra quando pedida: vem identificada, depois do texto
+    atual e com limite próprio, para não ficar de fora. `tudo` inclui outras versões, documentos de apoio e coletânea.
     """
     arquivo = raiz / INDICE
     if not arquivo.exists():
@@ -204,11 +215,11 @@ def buscar(
     colunas = [("texto", 0)] + ([("anterior", 1)] if redacao_anterior else [])
     achados: list[Resultado] = []
     vistos: set[tuple[int, int]] = set()
-    por_ato: Counter[str] = Counter()
     with closing(
         sqlite3.connect(f"{arquivo.resolve().as_uri()}?mode=ro", uri=True)
     ) as b:
         for coluna, indice in colunas:
+            por_ato: Counter[str] = Counter()
             for expressao in _expressoes(consulta):
                 # Só nomes fixos entram no texto da instrução.
                 instrucao = (
@@ -220,8 +231,8 @@ def buscar(
                 parametros = [f"{{{coluna}}} : ({expressao})", *valores]
                 for linha in b.execute(instrucao, parametros):
                     rowid, ato_id, titulo, atual, versao, artigo, trecho, onde = linha
-                    if len(achados) >= limite:
-                        return tuple(achados)
+                    if por_ato.total() >= limite:
+                        break
                     if (rowid, indice) in vistos or por_ato[ato_id] >= _POR_ATO:
                         continue
                     vistos.add((rowid, indice))

@@ -121,3 +121,27 @@ def test_lista_exige_numero(tmp_path: Path) -> None:
     lista = _lista(tmp_path, '[[banco_central]]\ntipo = "Resolução CMN"\n')
     with pytest.raises(ErroComplementares, match="numero"):
         ler_entradas(lista)
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "<s><p>Antigo.</p></s><p>Novo.</p>",
+        '<div style="TEXT-DECORATION: LINE-THROUGH"><p>Antigo.</p></div><p>Novo.</p>',
+    ],
+)
+def test_risco_no_elemento_de_fora_alcanca_o_paragrafo(
+    tmp_path: Path, texto: str
+) -> None:
+    ato = ato_da_norma(_dados(), "Resolução CMN", "4963")
+    resposta = json.dumps(_dados(Texto=texto)).encode()
+    cliente = ClienteFalso({ato.documentos[0].url: resposta})
+    (ato,), _ = baixar(cliente, tmp_path, [ato], date(2026, 12, 22))
+    assert converter_ato(tmp_path, ato) == ()
+    md = (tmp_path / caminho_md(ato, ato.documentos[0])).read_text("utf-8")
+    assert md.endswith("~~Antigo.~~\n\nNovo.\n")
+
+
+def test_data_em_formato_inesperado_tem_mensagem_clara() -> None:
+    with pytest.raises(ErroBancoCentral, match="data"):
+        ato_da_norma(_dados(DataTexto="2021-11-25"), "Resolução CMN", "4963")

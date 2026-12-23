@@ -38,8 +38,8 @@ Sem o Tesseract, o restante funciona e esses atos ficam como pendência.
 | Também detectar PDFs trocados na fonte | `uv run previc atualizar --conferir-arquivos` |
 | Pesquisar | `uv run previc buscar duração do passivo` |
 
-A coleta pode ser interrompida: ao rodar de novo, ela continua do ponto em que
-parou. Se a fonte deixar de responder, o programa para e avisa.
+A coleta pode ser interrompida: `uv run previc atualizar` continua do ponto em que
+ela parou. Se a fonte deixar de responder, o programa para e avisa.
 
 As etapas também rodam separadas: `catalogar`, `baixar`, `converter`, `indexar`
 e `mapa`. `baixar`, `converter` e `buscar` aceitam `--tipo`, `--ano`, `--numero`

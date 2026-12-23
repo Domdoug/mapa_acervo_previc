@@ -10,6 +10,7 @@ from exemplos import ATO_1020, ORIENTACAO_3
 from fabrica_pdf import Folha
 from previc.converter import (
     Conversao,
+    atualizado,
     cabecalho,
     caminho_md,
     converter,
@@ -374,3 +375,45 @@ def test_marca_interna_do_dou_antigo_sai_do_texto(tmp_path: Path) -> None:
     c = _converter(folha, tmp_path)
     assert c.markdown == "PORTARIA Nº 1, DE 23 DE ABRIL DE 2004\n"
     assert c.aproveitamento == pytest.approx(1)
+
+
+def test_falha_ao_converter_pdf_novo_retira_o_texto_antigo(tmp_path: Path) -> None:
+    ato = _baixado(tmp_path, ATO_1020, _folha())
+    assert converter_ato(tmp_path, ato) == ()
+    destino = tmp_path / caminho_md(ato, ato.documentos[0])
+    assert destino.exists()
+    (tmp_path / ato.documentos[0].caminho).write_bytes(b"%PDF-1.5 ilegivel")
+    trocado = replace(ato, documentos=(replace(ato.documentos[0], sha256="novo"),))
+    assert len(converter_ato(tmp_path, trocado)) == 1
+    assert not destino.exists()
+
+
+def test_principal_ainda_nao_baixado_nao_herda_o_texto_do_anterior(
+    tmp_path: Path,
+) -> None:
+    ato = _baixado(tmp_path, ATO_1020, _folha())
+    converter_ato(tmp_path, ato)
+    novo = Documento("1", "Versão consolidada", "c.pdf", "u")
+    versao = replace(ato.documentos[0], papel="versao")
+    trocado = replace(ato, documentos=(novo, versao))
+    assert not atualizado(tmp_path, trocado)
+    converter_ato(tmp_path, trocado)
+    assert not (tmp_path / caminho_md(trocado, novo)).exists()
+    assert (tmp_path / caminho_md(trocado, versao)).exists()
+    assert atualizado(tmp_path, trocado)
+
+
+def test_orgao_do_dou_nao_engole_o_ato(tmp_path: Path) -> None:
+    folha = Folha()
+    folha.texto(60, 70, "Publicado em: 18/12/2025 | Edição: 241 | Seção: 1 | Página: 1")
+    folha.linhas(
+        90,
+        "Órgão: Ministério da Previdência Social",
+        "PORTARIA Nº 1, DE 2 DE JANEIRO DE 2026",
+        "Aprova o regulamento.",
+        "Art. 1º Texto.",
+    )
+    md = _converter(folha, tmp_path).markdown
+    assert "PORTARIA Nº 1" in md
+    assert "Aprova o regulamento." in md
+    assert "Ministério" not in md

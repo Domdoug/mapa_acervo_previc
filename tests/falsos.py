@@ -1,7 +1,7 @@
 """Dublês da rede: nenhum teste acessa a internet."""
 
 import json
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -38,10 +38,12 @@ class ClienteFalso(Cliente):
         self,
         arquivos: Mapping[str, bytes] | None = None,
         busca_normas: Mapping[str, Any] | None = None,
+        inexistentes: Collection[str] = (),
     ) -> None:
         super().__init__(pausa=0, dormir=lambda _: None)
         self.arquivos = dict(arquivos or {})
         self.busca_normas = busca_normas
+        self.inexistentes = inexistentes
         self.pedidos: list[str] = []
 
     def json(self, url: str, params: Mapping[str, str]) -> dict[str, Any]:
@@ -54,6 +56,8 @@ class ClienteFalso(Cliente):
 
     def bytes(self, url: str) -> bytes:
         self.pedidos.append(url)
+        if url in self.inexistentes:
+            raise ErroRede(f"{url}: resposta HTTP 404", fora_do_ar=False)
         if url not in self.arquivos:
             raise ErroRede(f"{url}: sem resposta")
         return self.arquivos[url]

@@ -152,3 +152,25 @@ def test_para_quando_o_portal_deixa_de_responder(tmp_path: Path) -> None:
     cliente = ClienteFalso()
     tratados, falhas = baixar(cliente, tmp_path, atos, HOJE)
     assert len(cliente.pedidos) == len(tratados) == len(falhas) == 5
+
+
+def test_anexo_recriado_com_outro_codigo_preserva_o_pdf_antigo(tmp_path: Path) -> None:
+    antigo = _baixar(tmp_path, ClienteFalso({DOC.url: PDF}), DOC)
+    recriado = replace(DOC, id="9999", url="https://previc.test/9999")
+    novo = _baixar(tmp_path, ClienteFalso({recriado.url: NOVO}), recriado)
+    assert novo.caminho == antigo.caminho
+    assert (tmp_path / novo.caminho).read_bytes() == NOVO
+    assert [(tmp_path / a).read_bytes() for a in novo.anteriores] == [PDF]
+
+
+def test_links_quebrados_nao_interrompem_o_download(tmp_path: Path) -> None:
+    quebrados = [
+        replace(ATO_1020, id=f"bn{i}", documentos=(replace(DOC, url=f"https://x/{i}"),))
+        for i in range(6)
+    ]
+    cliente = ClienteFalso(
+        {DOC.url: PDF}, inexistentes={f"https://x/{i}" for i in range(6)}
+    )
+    tratados, falhas = baixar(cliente, tmp_path, [*quebrados, ATO_1020], HOJE)
+    assert len(tratados) == 7
+    assert len(falhas) == 6

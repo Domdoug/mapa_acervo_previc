@@ -50,6 +50,11 @@ _DOU = re.compile(
     r"Publicado em:\s*(?P<data>[\d/]+)\s*\|\s*Edição:\s*(?P<edicao>[^|]+?)\s*"
     r"\|\s*Seção:\s*(?P<secao>[^|]+?)\s*\|\s*Página:\s*(?P<pagina>\S+)"
 )
+_LINHAS_DO_ORGAO = 2
+_INICIO_DO_ATO = re.compile(
+    r"(?:PORTARIA|RESOLUÇÃO|INSTRUÇÃO|DECRETO|LEI|DELIBERAÇÃO|RECOMENDAÇÃO|DESPACHO"
+    r"|EDITAL|ATO|RETIFICAÇÃO|ANEXO)\b|Art\."
+)
 _MARCA_DOU = re.compile(r"<!ID\d+-\d+>\s*")
 _SEMPRE_FORA = re.compile(
     r"DIÁRIO OFICIAL DA UNIÃO$|BAIXAR$"
@@ -139,6 +144,7 @@ def _limpar(paginas: Sequence[Pagina]) -> tuple[list[Linha], str, int]:
     publicacao, retiradas = "", 0
     for pagina in paginas:
         orgao: float | None = None
+        extras = 0
         for linha in pagina.linhas:
             limpa = _sem_marca(linha)
             retiradas += _letras(linha) - _letras(limpa)
@@ -148,8 +154,15 @@ def _limpar(paginas: Sequence[Pagina]) -> tuple[list[Linha], str, int]:
                 continue
             if orgao is not None:
                 # O nome do órgão pode ocupar mais de uma linha.
-                continua = not linha.tabela and 0 < linha.y - orgao < 22
-                orgao = linha.y if continua and not linha.negrito else None
+                extras += 1
+                continua = (
+                    extras <= _LINHAS_DO_ORGAO
+                    and not linha.tabela
+                    and not linha.negrito
+                    and 0 < linha.y - orgao < 22
+                    and not _INICIO_DO_ATO.match(texto)
+                )
+                orgao = linha.y if continua else None
             dou = _DOU.search(texto)
             if dou:
                 publicacao = publicacao or (
@@ -488,7 +501,8 @@ _NOMES = {
 }
 
 
-def _documento(ato: Ato, doc: Documento, conversao: Conversao) -> str:
+def _abertura(ato: Ato, doc: Documento) -> tuple[str, str]:
+    """Título com o link do original e lista dos outros documentos."""
     destino = caminho_md(ato, doc)
     titulo = escapar(ato.titulo)
     outros = [d for d in ato.documentos if d.id != doc.id and d.sha256]
@@ -497,31 +511,88 @@ def _documento(ato: Ato, doc: Documento, conversao: Conversao) -> str:
         outros = [d for d in outros if d.papel == "principal"]
     original = "PDF" if doc.caminho.endswith(".pdf") else "Página"
     original += " original"
-    partes = [
-        cabecalho(ato, doc, conversao),
-        f"# {titulo}",
-        _ligacao(original, doc.caminho, destino),
-    ]
+    topo = f"# {titulo}\n\n{_ligacao(original, doc.caminho, destino)}"
+    lista = "\n".join(
+        f"- {_NOMES[d.papel]}: "
+        + _ligacao(d.descricao or "publicação original", caminho_md(ato, d), destino)
+        for d in outros
+    )
+    return topo, lista
+
+
+def _documento(ato: Ato, doc: Documento, conversao: Conversao) -> str:
+    topo, lista = _abertura(ato, doc)
+    partes = [cabecalho(ato, doc, conversao), topo]
     if "ocr" in conversao.extracao and conversao.extracao != OCR_PENDENTE:
         partes.append(
             "> Texto lido por OCR: pode ter erros de leitura e não mostra trechos "
             "riscados. Confira no PDF."
         )
-    if outros:
-        partes.append(
-            "\n".join(
-                f"- {_NOMES[d.papel]}: "
-                + _ligacao(
-                    d.descricao or "publicação original", caminho_md(ato, d), destino
-                )
-                for d in outros
-            )
-        )
+    if lista:
+        partes.append(lista)
     return "\n\n".join([*partes, conversao.markdown])
 
 
-def _retirar_antigos(raiz: Path, ato: Ato) -> None:
-    """Apaga Markdowns do ato cujo nome mudou junto com o papel."""
+_DA_LEITURA = ("redacao_anterior: ", "publicacao: ", "extracao: ")
+
+
+def _em_dia(raiz: Path, ato: Ato, doc: Documento) -> bool:
+    arquivo = raiz / caminho_md(ato, doc)
+    if not doc.sha256:
+        return not arquivo.exists()
+    if not arquivo.exists():
+        return False
+    _, metadados, corpo = arquivo.read_text(encoding="utf-8").split("---\n", 2)
+    linhas = set(metadados.splitlines())
+    vazia = Conversao("", "", 1.0, "texto", ())
+    esperadas = {
+        x
+        for x in cabecalho(ato, doc, vazia).splitlines()
+        if x != "---" and not x.startswith(_DA_LEITURA)
+    }
+    topo, lista = _abertura(ato, doc)
+    return (
+        esperadas <= linhas
+        and f'extracao: "{OCR_PENDENTE}"' not in linhas
+        and corpo.lstrip().startswith(f"{topo}\n\n")
+        and lista in corpo
+    )
+
+
+def atualizado(raiz: Path, ato: Ato) -> bool:
+    """Os Markdowns do ato correspondem ao catálogo?
+
+    A resposta vem dos próprios arquivos, e por isso vale mesmo que a execução
+    anterior tenha sido interrompida.
+    """
+    return all(_em_dia(raiz, ato, doc) for doc in ato.documentos)
+
+
+def retirar_sem_dono(raiz: Path, atos: Sequence[Ato]) -> int:
+    """Apaga Markdowns gerados que nenhum documento do catálogo usa mais."""
+    usados = {raiz / caminho_md(a, d) for a in atos for d in a.documentos}
+    retirados = 0
+    for arquivo in (raiz / "normas").rglob("*.md"):
+        if arquivo in usados:
+            continue
+        # Só o que este programa gerou: anotações de outra origem ficam.
+        inicio = arquivo.read_text(encoding="utf-8", errors="replace")
+        if inicio.startswith("---\ntitulo: ") and "\nsha256_pdf: " in inicio:
+            arquivo.unlink()
+            retirados += 1
+    return retirados
+
+
+def _retirar_antigos(raiz: Path, ato: Ato, convertidos: set[Path]) -> None:
+    """Apaga Markdowns do ato que não vieram desta conversão.
+
+    Se o PDF novo não foi baixado ou lido, o texto antigo não pode continuar
+    com a situação e o nome do atual. O PDF antigo permanece em `fonte`.
+    """
+    for doc in ato.documentos:
+        sobra = raiz / caminho_md(ato, doc)
+        if sobra not in convertidos:
+            sobra.unlink(missing_ok=True)
     atuais = {raiz / caminho_md(ato, d) for d in ato.documentos}
     local = raiz / "normas" / pasta(ato)
     for arquivo in local.glob(f"{nome_base(ato)}--*.md"):
@@ -546,6 +617,7 @@ def converter_ato(
 ) -> tuple[Falha, ...]:
     """Converte os documentos baixados do ato e devolve as pendências."""
     falhas = []
+    convertidos: set[Path] = set()
     for doc in ato.documentos:
         if not doc.sha256:
             continue
@@ -568,8 +640,10 @@ def converter_ato(
             plural = "s" if len(conversao.paginas_sem_texto) > 1 else ""
             motivo = f"{OCR_PENDENTE}: página{plural} {numeros}"
             falhas.append(Falha(ato.id, doc.id, "converter", motivo))
-        gravar_texto(raiz / caminho_md(ato, doc), _documento(ato, doc, conversao))
-    _retirar_antigos(raiz, ato)
+        destino = raiz / caminho_md(ato, doc)
+        gravar_texto(destino, _documento(ato, doc, conversao))
+        convertidos.add(destino)
+    _retirar_antigos(raiz, ato, convertidos)
     return tuple(falhas)
 
 

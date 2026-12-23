@@ -136,3 +136,14 @@ def test_filtro() -> None:
     assert filtrar(atos, Filtro(tipo="orientacao mps", ano=2026)) == (ORIENTACAO_3,)
     assert filtrar(atos, Filtro(origem="complementar")) == (ORIENTACAO_3,)
     assert filtrar(atos, Filtro(tipo="orientacao mps", ano=2020)) == ()
+
+
+def test_novo_principal_por_correcao_rebaixa_o_anterior(tmp_path: Path) -> None:
+    outro = replace(ATO_1020.documentos[0], id="9", papel="apoio")
+    ato = replace(ATO_1020, documentos=(*ATO_1020.documentos, outro))
+    correcao = _correcao(
+        tmp_path,
+        'id="bn2265"\ncampo="papel"\nvalor="principal"\ndocumento="9"\nmotivo="x"',
+    )
+    documentos = aplicar_correcoes([ato], correcao)[0].documentos
+    assert [d.papel for d in documentos] == ["versao", "principal"]

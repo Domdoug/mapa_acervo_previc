@@ -25,7 +25,7 @@ from previc.catalogo import (
     ler_falhas,
     mesclar,
 )
-from previc.converter import OCR_PENDENTE, caminho_md, converter
+from previc.converter import OCR_PENDENTE, atualizado, converter, retirar_sem_dono
 from previc.indice import ErroIndice, buscar, indexar
 from previc.mapa import gerar
 from previc.modelo import (
@@ -104,13 +104,9 @@ def _avisar_repetidos(atos: Sequence[Ato]) -> None:
             print(f"Aviso: {ato.titulo} já está no Busca-Normas", file=sys.stderr)
 
 
-def catalogar(raiz: Path, cliente: Cliente, origem: str = "") -> tuple[int, set[str]]:
-    """Atualiza o catálogo; uma fonte com erro não impede as outras.
-
-    Devolve o código de saída e os atos incluídos ou alterados.
-    """
+def catalogar(raiz: Path, cliente: Cliente, origem: str = "") -> int:
+    """Atualiza o catálogo; uma fonte com erro não impede as outras."""
     resultado = OK
-    mudados: set[str] = set()
     for fonte in (BUSCA_NORMAS, COMPLEMENTAR):
         if origem and origem != fonte:
             continue
@@ -140,7 +136,6 @@ def catalogar(raiz: Path, cliente: Cliente, origem: str = "") -> tuple[int, set[
         novos = aplicar_correcoes(novos, raiz / CORRECOES)
         atos, m = mesclar(ler_atos(raiz / ATOS), novos, fonte)
         gravar_atos(raiz / ATOS, atos)
-        mudados |= {*m.incluidos, *m.alterados, *m.ausentes}
         print(
             f"{nome}: {len(novos)} atos; {len(m.incluidos)} incluídos, "
             f"{len(m.alterados)} alterados, {len(m.ausentes)} ausentes"
@@ -149,7 +144,7 @@ def catalogar(raiz: Path, cliente: Cliente, origem: str = "") -> tuple[int, set[
             print(f"{nome}: {len(falhas)} links não aproveitados; veja {FALHAS}")
         if fonte == COMPLEMENTAR:
             _avisar_repetidos(atos)
-    return resultado, mudados
+    return resultado
 
 
 def executar_download(
@@ -191,13 +186,14 @@ def executar_download(
 
 def executar_conversao(raiz: Path, escolhidos: Sequence[Ato]) -> int:
     """Converte os atos escolhidos que já têm PDF."""
-    prontos = [a for a in escolhidos if any(d.sha256 for d in a.documentos)]
-    if not prontos:
+    prontos = [a for a in escolhidos if a.documentos]
+    if not any(d.sha256 for a in prontos for d in a.documentos):
         raise ErroUso("Nenhum desses atos foi baixado. Rode antes: previc baixar")
     ocr = localizar()
     falhas = converter(raiz, prontos, ocr=ocr)
     _trocar_falhas(raiz, "converter", (a.id for a in prontos), falhas)
-    print(f"Conversão: {len(prontos)} atos, {len(falhas)} pendências")
+    com_pdf = sum(any(d.sha256 for d in a.documentos) for a in prontos)
+    print(f"Conversão: {com_pdf} atos, {len(falhas)} pendências")
     if ocr is None and any(f.motivo.startswith(OCR_PENDENTE) for f in falhas):
         print("Há páginas digitalizadas. Indique o Tesseract em PREVIC_TESSERACT.")
     return PENDENCIAS if falhas else OK
@@ -229,12 +225,12 @@ def _resumo(falhas: Sequence[Falha]) -> None:
 
 def executar_tudo(raiz: Path, cliente: Cliente, completo: bool, conferir: bool) -> int:
     """Todas as etapas; sem `completo`, só o que é novo, mudou ou está pendente."""
-    codigo, mudados = catalogar(raiz, cliente)
-    antes = {a.id: a for a in _ler_catalogo(raiz)}
+    codigo = catalogar(raiz, cliente)
+    atos = _ler_catalogo(raiz)
     com_falha = {f.ato_id for f in ler_falhas(raiz / FALHAS) if f.etapa != "catalogar"}
     a_baixar = [
         a
-        for a in antes.values()
+        for a in atos
         if completo
         or conferir
         or a.id in com_falha
@@ -245,21 +241,13 @@ def executar_tudo(raiz: Path, cliente: Cliente, completo: bool, conferir: bool) 
         executar_download(raiz, cliente, a_baixar, conferir)
     atos = _ler_catalogo(raiz)
     a_converter = [
-        a
-        for a in atos
-        if any(d.sha256 for d in a.documentos)
-        and (
-            completo
-            or a.id in mudados | com_falha
-            or a != antes[a.id]
-            or any(
-                d.sha256 and not (raiz / caminho_md(a, d)).exists()
-                for d in a.documentos
-            )
-        )
+        a for a in atos if a.documentos and (completo or not atualizado(raiz, a))
     ]
     if a_converter:
         executar_conversao(raiz, a_converter)
+    retirados = retirar_sem_dono(raiz, atos)
+    if retirados:
+        print(f"Textos antigos retirados: {retirados}")
     executar_indexacao(raiz)
     executar_mapa(raiz)
     falhas = ler_falhas(raiz / FALHAS)
@@ -353,7 +341,7 @@ def _filtro(args: argparse.Namespace) -> Filtro:
 
 def _executar(args: argparse.Namespace, cliente: Cliente) -> int:
     if args.comando == "catalogar":
-        return catalogar(args.raiz, cliente, args.origem)[0]
+        return catalogar(args.raiz, cliente, args.origem)
     if args.comando in ("completo", "atualizar"):
         conferir = args.comando == "atualizar" and args.conferir_arquivos
         return executar_tudo(args.raiz, cliente, args.comando == "completo", conferir)

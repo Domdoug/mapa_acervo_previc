@@ -13,7 +13,14 @@ _LIMITE_SEGUNDOS = 60
 
 
 class ErroRede(RuntimeError):
-    """A fonte não respondeu como esperado."""
+    """A fonte não respondeu como esperado.
+
+    `fora_do_ar` é falso quando ela respondeu, mas recusou aquele endereço.
+    """
+
+    def __init__(self, mensagem: str, fora_do_ar: bool = True) -> None:
+        super().__init__(mensagem)
+        self.fora_do_ar = fora_do_ar
 
 
 class Cliente:
@@ -56,7 +63,7 @@ class Cliente:
                     continue
             motivo = f"resposta HTTP {resposta.status_code}"
             if resposta.status_code < 500 and resposta.status_code != 429:
-                break
+                raise ErroRede(f"{url}: {motivo}", fora_do_ar=False)
         raise ErroRede(f"{url}: {motivo}")
 
     def json(self, url: str, params: Mapping[str, str]) -> dict[str, Any]:

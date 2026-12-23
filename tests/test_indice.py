@@ -199,3 +199,17 @@ def test_busca_em_texto_mostra_situacao_e_caminho(
     assert "normas/resolucao-previc/2023/" in saida
     assert main(["--raiz", str(raiz), "buscar", "inexistente"]) == 0
     assert "Nada encontrado" in capsys.readouterr().out
+
+
+def test_redacao_anterior_tem_limite_proprio(tmp_path: Path) -> None:
+    artigos = "\n\n".join(f"**Art. {n}º** O prazo vale." for n in range(1, 9))
+    corpo = f"{artigos}\n\n~~Art. 9º O prazo antigo.~~\n"
+    _gravar(tmp_path, ATO_1020, {ATO_1020.documentos[0].id: corpo})
+    indexar(tmp_path, [ATO_1020])
+    achados = buscar(tmp_path, "prazo", redacao_anterior=True, limite=2)
+    assert [a.redacao_anterior for a in achados] == [False, False, True]
+
+
+@pytest.mark.parametrize("consulta", ["artigo 4", "art 4o", "Art. 4", "art. 4º"])
+def test_formas_de_citar_o_artigo(raiz: Path, consulta: str) -> None:
+    assert buscar(raiz, consulta)[0].dispositivo == "Art. 4º"

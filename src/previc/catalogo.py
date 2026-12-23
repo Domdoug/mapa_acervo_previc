@@ -119,8 +119,15 @@ def _corrigir(ato: Ato, correcao: Mapping[str, Any]) -> Ato:
     if campo == "papel" and valor in PAPEIS:
         alvo = str(correcao.get("documento", ""))
         if alvo in {d.id for d in ato.documentos}:
+            # Só um documento pode ser o principal.
+            rebaixar = valor == "principal"
             documentos = tuple(
-                replace(d, papel=valor) if d.id == alvo else d for d in ato.documentos
+                replace(d, papel=valor)
+                if d.id == alvo
+                else replace(d, papel="versao")
+                if rebaixar and d.papel == "principal"
+                else d
+                for d in ato.documentos
             )
             return replace(ato, documentos=documentos)
     raise ErroCatalogo(f"correção de {ato.id}: campo ou valor inválido ({campo})")

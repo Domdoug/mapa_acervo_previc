@@ -52,3 +52,16 @@ def test_identificacao_generica() -> None:
     _, sessao = _cliente()
     assert sessao.headers["User-Agent"] == AGENTE
     assert "@" not in AGENTE
+
+
+@pytest.mark.parametrize(
+    ("respostas", "fora_do_ar"),
+    [([404], False), ([403], False), ([429] * 3, True), ([503] * 3, True)],
+)
+def test_erro_distingue_link_quebrado_de_portal_fora_do_ar(
+    respostas: list[bytes | Exception | int], fora_do_ar: bool
+) -> None:
+    cliente = Cliente(sessao=SessaoFalsa(respostas), dormir=lambda _: None)
+    with pytest.raises(ErroRede) as erro:
+        cliente.bytes("https://x.test/a.pdf")
+    assert erro.value.fora_do_ar is fora_do_ar
