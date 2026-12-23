@@ -1,0 +1,32 @@
+---
+titulo: "Portaria Previc n.º 914, de 16 de novembro de 2026"
+orgao: "Previc"
+tipo: "Portaria Previc"
+numero: "914"
+data: 2026-11-16
+situacao: "vigente"
+revogada: ""
+alterada_por: []
+versao_texto: "publicação original"
+redacao_anterior: ""
+publicacao: "DOU de 25/11/2026, edição 221, seção 1, p. 167"
+ementa: "Aprovar as alterações propostas para o estatuto da entidade PREV PEPSICO - SOCIEDADE PREVIDENCIÁRIA, CNPJ nº 00.098.693/0001-05, nos termos do supracitado processo."
+fonte: "https://previc.bnweb.org/bnportal/pt-BR/search/2186"
+sha256_pdf: "cf46e64d639ef9c68bd154c0b185cc4c92c8e0d020bc308f12948fe3d3f898a3"
+extracao: "texto"
+baixado_em: 2026-12-22
+---
+
+# Portaria Previc n.º 914, de 16 de novembro de 2026
+
+[PDF original](../../../fonte/portaria-previc/2026/portaria-previc-914-2026-11-16-bn2186.pdf)
+
+**PORTARIA PREVIC Nº 914, DE 16 DE NOVEMBRO DE 2026**
+
+O DIRETOR DE LICENCIAMENTO, no uso das atribuições que lhe confere a alínea "c" do inciso I do art. 16 do Decreto nº 11.241, de 18 de outubro de 2022, e considerando as manifestações técnicas exaradas no Processo nº 44011.003835/2026-13, resolve:
+
+**Art. 1º** Aprovar as alterações propostas para o estatuto da entidade PREV PEPSICO - SOCIEDADE PREVIDENCIÁRIA, CNPJ nº 00.098.693/0001-05, nos termos do supracitado processo.
+
+**Art. 2º** Esta Portaria entra em vigor na data de sua publicação.
+
+**GUILHERME CAPRIATA VACCARO CAMPELO BEZERRA**
