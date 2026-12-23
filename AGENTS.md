@@ -14,6 +14,7 @@ uv run previc buscar licenciamento --situacao vigente --json
 - Cada resultado traz ato, situação, versão, artigo, trecho e caminho do
   Markdown. Leia o artigo inteiro no arquivo antes de responder.
 - A busca ignora acentos e maiúsculas. Primeiro vem a frase exata.
+- Buscar pelo nome, como `buscar Portaria MTP 1467/2022`, traz primeiro o ato.
 - `--redacao-anterior` inclui o texto riscado. `--tudo` inclui outras versões,
   documentos de apoio e a coletânea.
 - Se faltar o índice: `uv run previc indexar`.

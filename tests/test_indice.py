@@ -213,3 +213,35 @@ def test_redacao_anterior_tem_limite_proprio(tmp_path: Path) -> None:
 @pytest.mark.parametrize("consulta", ["artigo 4", "art 4o", "Art. 4", "art. 4º"])
 def test_formas_de_citar_o_artigo(raiz: Path, consulta: str) -> None:
     assert buscar(raiz, consulta)[0].dispositivo == "Art. 4º"
+
+
+@pytest.mark.parametrize(
+    "consulta",
+    [
+        "Resolução Previc 1467/2022",
+        "resolucao previc nº 1.467, de 2022",
+        "Resolução 1467",
+        "Resolução Previc 1.467 2022",
+    ],
+)
+def test_nome_do_ato_traz_o_proprio_ato_primeiro(tmp_path: Path, consulta: str) -> None:
+    alvo = replace(
+        RES_23,
+        id="alvo",
+        numero="1467",
+        ano=2022,
+        titulo="Resolução Previc n.º 1.467, de 2 de junho de 2022",
+        documentos=RES_23.documentos[:1],
+    )
+    cita = replace(ATO_1020, id="cita", documentos=ATO_1020.documentos[:1])
+    _gravar(tmp_path, alvo, {"1": "**Art. 1º** Disposição."})
+    _gravar(tmp_path, cita, {cita.documentos[0].id: f"Conforme a {consulta}."})
+    indexar(tmp_path, [cita, alvo])
+    achados = buscar(tmp_path, consulta)
+    assert achados[0].ato_id == "alvo"
+    assert "cita" in {r.ato_id for r in achados}
+    assert len(achados) == len({(r.ato_id, r.trecho) for r in achados})
+    assert not any(
+        r.ato_id == "alvo" for r in buscar(tmp_path, consulta, situacao="revogado")
+    )
+    assert "alvo" not in {r.ato_id for r in buscar(tmp_path, "Portaria 1467")}

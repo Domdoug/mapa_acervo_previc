@@ -10,6 +10,7 @@ from collections import Counter
 from collections.abc import Iterator, Sequence
 from contextlib import closing
 from dataclasses import dataclass
+from itertools import islice
 from pathlib import Path
 
 from previc.converter import caminho_md
@@ -29,6 +30,13 @@ _ARTIGO = re.compile(
     r"[*~]*(Art\.?\s*\d+(?:\.\d{3})*(?:\s?[ºo°]\b|°)?(?:\s?-\s?[A-Z]\b)?)"
 )
 _LIGACOES = re.compile(r"(?:- [^\n:]+: \[.*\]\(.*\)(?:\n|$))+")
+
+# "Resolução Previc nº 23, de 2023", "Portaria 1.467/2022".
+_NOME_DE_ATO = re.compile(
+    r"\s*([^\W\d][^\d]*?)\s+(?:n\s?[.ºo°]*\s*)?(\d+(?:\.\d{3})*)"
+    r"(?:(?:\s*/|,?\s+de|,?)\s*(\d{4}))?\s*",
+    re.IGNORECASE,
+)
 
 _ESQUEMA = """
 CREATE TABLE atos (
@@ -194,6 +202,38 @@ def _condicoes(
     return "".join(f" AND {c}" for c, _ in partes), [v for _, v in partes]
 
 
+def _atos_citados(
+    banco: sqlite3.Connection, consulta: str, condicoes: str, valores: Sequence[object]
+) -> Iterator[tuple[int, Resultado]]:
+    """Atos cujo nome é a própria consulta, com o começo do texto."""
+    nome = _NOME_DE_ATO.fullmatch(consulta)
+    if not nome:
+        return
+    palavras = set(sem_acento(nome[1]).split())
+    parametros: list[object] = [nome[2].replace(".", "").lstrip("0")]
+    if nome[3]:
+        condicoes += " AND a.ano = ?"
+        valores = [*valores, int(nome[3])]
+    linhas = banco.execute(
+        "SELECT t.rowid, a.id, a.tipo, a.titulo, a.situacao, t.versao, "
+        "t.dispositivo, t.texto, t.caminho "
+        "FROM atos a JOIN trechos t ON a.id = t.ato_id "
+        "WHERE a.numero = ? AND substr(t.texto, 1, length(a.titulo)) = a.titulo"
+        f"{condicoes} ORDER BY a.ano DESC, t.rowid",
+        [*parametros, *valores],
+    )
+    for rowid, ato_id, tipo, titulo, situacao, versao, artigo, texto, onde in linhas:
+        if palavras <= set(tipo.split()):
+            termos = texto.split()
+            trecho = " ".join(termos[:48]) + ("…" if len(termos) > 48 else "")
+            yield (
+                rowid,
+                Resultado(
+                    ato_id, titulo, situacao, versao, artigo, trecho, onde, False
+                ),
+            )
+
+
 def buscar(
     raiz: Path,
     consulta: str,
@@ -205,8 +245,10 @@ def buscar(
 ) -> tuple[Resultado, ...]:
     """Trechos que atendem à consulta, dos mais aos menos relevantes.
 
-    A redação anterior só entra quando pedida: vem identificada, depois do texto
-    atual e com limite próprio, para não ficar de fora. `tudo` inclui outras versões, documentos de apoio e coletânea.
+    Se a consulta for o nome de um ato, ele vem primeiro. A redação anterior só
+    entra quando pedida: vem identificada, depois do texto atual e com limite
+    próprio, para não ficar de fora. `tudo` inclui outras versões, documentos de
+    apoio e coletânea.
     """
     arquivo = raiz / INDICE
     if not arquivo.exists():
@@ -220,6 +262,12 @@ def buscar(
     ) as b:
         for coluna, indice in colunas:
             por_ato: Counter[str] = Counter()
+            if indice == 0:
+                citados = _atos_citados(b, consulta, condicoes, valores)
+                for rowid, resultado in islice(citados, limite):
+                    vistos.add((rowid, 0))
+                    por_ato[resultado.ato_id] += 1
+                    achados.append(resultado)
             for expressao in _expressoes(consulta):
                 # Só nomes fixos entram no texto da instrução.
                 instrucao = (
