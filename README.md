@@ -115,6 +115,12 @@ valor = "https://normativos.bcb.gov.br/.../Res_3305_v2_L.pdf"
 descricao = "PDF do Banco Central"
 motivo = "o Busca-Normas só traz a página do Diário Oficial"
 ```
+## Disponibilidade dos documentos originais
+
+A versão disponibilizada pelo GitHub Pages permite consultar e pesquisar o acervo de atos normativos, acessar os documentos convertidos para Markdown e navegar pelos links das fontes oficiais.
+Os arquivos PDF e demais documentos originais armazenados na pasta `fonte/` não são versionados no GitHub, a fim de evitar o aumento excessivo do tamanho do repositório.
+Para acessar o acervo completo, incluindo os documentos originais, é necessário clonar o repositório e executar localmente os procedimentos de obtenção e processamento dos arquivos descritos neste README.
+Essa abordagem mantém o repositório leve, facilita sua distribuição e preserva a reprodutibilidade do projeto.
 
 ## Limites
 
