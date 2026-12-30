@@ -106,7 +106,12 @@ details ul { margin: 8px 0; padding-left: 20px; }
 <body>
 <main>
   <h1>Mapa do acervo de normativos</h1>
-  <p class="suave">Atos do Busca-Normas da PREVIC e do Ministério da Previdência guardados neste computador.</p>
+  <p class="suave" id="descricao">Atos do Busca-Normas da PREVIC e do Ministério da Previdência guardados neste computador.</p>
+  <p class="suave" id="aviso-originais" hidden>
+    Os documentos originais não são versionados no GitHub para manter o repositório leve.
+    Para obtê-los, siga as instruções de execução local no
+    <a href="https://github.com/Domdoug/mapa_acervo_previc/blob/main/README.md">README do projeto</a>.
+  </p>
   <dl class="totais" id="totais"></dl>
 
   <form class="filtros" id="filtros">
@@ -137,7 +142,7 @@ details ul { margin: 8px 0; padding-left: 20px; }
       <li>O gráfico soma os atos de cada ano e segue os filtros. Clique em uma barra para ver a lista.</li>
       <li>O nome do tipo lista todos os anos; o ano lista todos os tipos.</li>
       <li>A situação é a que o Busca-Normas informa. Atos do Ministério ficam como “a-confirmar”, pois as páginas não informam vigência.</li>
-      <li>“Texto” abre o Markdown e “PDF” abre o original, ambos neste computador. “Fonte” abre o portal e precisa de internet.</li>
+      <li>“Texto” abre o Markdown. “PDF” ou “Página” abre o documento original na execução local; na versão web, esses links ficam desabilitados. “Fonte” abre o portal e precisa de internet.</li>
       <li>O ano vem do título do ato. Quando o cadastro do portal traz outro, o ato aparece em “Datas divergentes”.</li>
     </ul>
   </details>
@@ -184,9 +189,33 @@ function novo(tag, texto, classe) {
   return no;
 }
 
+const NO_GITHUB_PAGES = window.location.hostname === "domdoug.github.io";
+const BASE_GITHUB = "https://github.com/Domdoug/mapa_acervo_previc/blob/main/";
+
+if (NO_GITHUB_PAGES) {
+  el("descricao").textContent =
+    "Atos do Busca-Normas da PREVIC e do Ministério da Previdência.";
+  el("aviso-originais").hidden = false;
+}
+
 function elo(texto, destino) {
+  // Os documentos originais não são versionados no GitHub.
+  if (NO_GITHUB_PAGES && destino.startsWith("../fonte/")) {
+    const aviso = novo("span", texto + " (local)", "suave");
+    aviso.title = "Disponível na execução local. Consulte o README.";
+    return aviso;
+  }
+
   const a = novo("a", texto);
-  a.href = destino.startsWith("https:") ? destino : destino.split("/").map(encodeURIComponent).join("/");
+  if (destino.startsWith("https:")) {
+    a.href = destino;
+    return a;
+  }
+
+  const caminho = destino.split("/").map(encodeURIComponent).join("/");
+  a.href = NO_GITHUB_PAGES && destino.startsWith("../normas/")
+    ? BASE_GITHUB + caminho.slice(3)
+    : caminho;
   return a;
 }
 
