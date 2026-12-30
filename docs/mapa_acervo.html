@@ -186,7 +186,34 @@ function novo(tag, texto, classe) {
 
 function elo(texto, destino) {
   const a = novo("a", texto);
-  a.href = destino.startsWith("https:") ? destino : destino.split("/").map(encodeURIComponent).join("/");
+
+  const noGitHubPages =
+    window.location.hostname === "domdoug.github.io";
+
+  const baseGitHub =
+    "https://github.com/Domdoug/mapa_acervo_previc/blob/main/";
+
+  if (destino.startsWith("https:")) {
+    a.href = destino;
+  } else {
+    const caminho = destino
+      .split("/")
+      .map(encodeURIComponent)
+      .join("/");
+
+    if (
+      noGitHubPages &&
+      (
+        destino.startsWith("../normas/") ||
+        destino.startsWith("../fonte/")
+      )
+    ) {
+      a.href = baseGitHub + caminho.slice(3);
+    } else {
+      a.href = caminho;
+    }
+  }
+  
   return a;
 }
 
